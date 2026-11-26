@@ -6,8 +6,10 @@ import json
 import os
 from pathlib import Path
 import platform
+from shutil import copyfile
 import subprocess
 import sys
+from statistics import median
 from time import perf_counter
 
 import numpy as np
@@ -16,6 +18,9 @@ HERE = Path(__file__).resolve().parent
 UMBRELLA = HERE.parents[1]
 WORKSPACE = UMBRELLA.parent
 DATA = WORKSPACE / "TDARipserer.jl" / "benchmark" / "data"
+POINT_METHODS = {
+    "indexed", "pointwise-pairwise", "giotto-indexed", "ripser-py-indexed", "perseus-indexed",
+}
 CASES = {
     "torus": ("rips", "torus10k.pts", 5000, 2, 0.15),
     "klein": ("rips", "klein500.pts", 500, 2, 1.5),
@@ -45,14 +50,18 @@ def git_source(repo):
             "working_tree_sha256": digest.hexdigest(), "working_tree_changes": status}
 
 
-def run_process(command, env, temp):
+def timed_process(command, env, temp):
     rss_file = temp / "rss.txt"
     start = perf_counter()
     output = subprocess.check_output(
         ["/usr/bin/time", "-f", "%M", "-o", rss_file, *command], env=env, text=True
     )
-    result = {"process_seconds": perf_counter() - start,
-              "peak_rss_kib": int(rss_file.read_text()), "stages": {}}
+    return output, perf_counter() - start, int(rss_file.read_text())
+
+
+def run_process(command, env, temp):
+    output, elapsed, rss = timed_process(command, env, temp)
+    result = {"process_seconds": elapsed, "peak_rss_kib": rss, "stages": {}}
     for line in output.splitlines():
         fields = line.split("\t")
         if len(fields) < 2:
@@ -70,6 +79,44 @@ def run_process(command, env, temp):
         elif tag == "version":
             result.setdefault("versions", {})[name] = values[0]
     return result
+
+
+def run_cpp(command, env, destination, output_path, repeats):
+    times, processes, peaks = [], [], []
+    for sample in range(repeats + 1):
+        output, elapsed, rss = timed_process(command, env, destination)
+        processes.append(elapsed)
+        peaks.append(rss)
+        bars = []
+        dim = None
+        timing = None
+        for line in output.splitlines():
+            if line.startswith("persistence intervals in dim "):
+                dim = int(line.removesuffix(":").rsplit(maxsplit=1)[-1])
+            elif line.startswith(" ["):
+                birth, death = line.strip()[1:-1].split(",")
+                # Nine significant digits round-trip the engine's Float32 grades.
+                bars.append((dim, np.float32(birth), np.float32(death) if death.strip() else np.inf))
+            elif line.startswith("elapsed\t"):
+                timing = float(line.split("\t")[1])
+        if dim is None or timing is None:
+            raise ValueError("could not read native Ripser output")
+        times.append(timing)
+        path = output_path.with_suffix(f".sample-{sample}.tsv")
+        with path.open("w") as file:
+            for dim, birth, death in sorted(bars):
+                print(dim, float(birth), float(death), sep="\t", file=file)
+    copyfile(path, output_path)
+
+    return {
+        "process_seconds": median(processes[1:]),
+        "process_samples_seconds": processes,
+        "peak_rss_kib": max(peaks),
+        "stages": {"end_to_end": {
+            "first_seconds": times[0], "warm_median_seconds": median(times[1:]),
+            "warm_samples_seconds": times[1:], "warm_median_allocated_bytes": None,
+        }},
+    }
 
 
 def barcode(path, precision=np.float64):
@@ -96,25 +143,44 @@ def validate_barcodes(reference, files, precision):
     return reference, runs[-1], matches, mismatches
 
 
-def methods(workload, name, many_threads, sweep):
+def methods(workload, name, many_threads, sweep, extended, native, flash):
     if workload != "rips":
-        return [("cohomology", 1), ("cubical-union-find", 1),
+        arms = [("cohomology", 1), ("cubical-union-find", 1),
                 ("cripser", 1), ("cripser-locations", 1)]
+        if extended:
+            arms.append(("gudhi-cubical", 1))
+        if flash:
+            arms.append(("flash-cubical", 1))
+        return arms
     if name == "torus":
-        return [("sparse", 1), ("pointwise-pairwise", 1), ("indexed", 1),
+        arms = [("sparse", 1), ("pointwise-pairwise", 1), ("indexed", 1),
                 ("giotto", many_threads)]
-    arms = [("cohomology", 1), ("sparse", 1), ("collapse", 1), ("redzed", 1),
-            ("parallel", many_threads), ("giotto", 1), ("giotto-collapse", many_threads)]
-    if not sweep:
-        arms += [("stages", 1), ("parallel-stages", many_threads), ("giotto-collapse", 1)]
-    return arms
+        if extended:
+            arms += [("giotto", 1), ("giotto-indexed", 1), ("giotto-indexed", many_threads),
+                     ("ripser-py-indexed", 1), ("perseus-indexed", 1),
+                     ("perseus-indexed", many_threads)]
+    else:
+        arms = [("cohomology", 1), ("sparse", 1), ("collapse", 1), ("redzed", 1),
+                ("parallel", many_threads), ("giotto", 1), ("giotto-collapse", many_threads)]
+        if not sweep:
+            arms += [("stages", 1), ("parallel-stages", many_threads), ("giotto-collapse", 1)]
+    if extended:
+        arms += [("ripser-py", 1), ("gudhi-collapse", 1), ("perseus", 1),
+                 ("perseus", many_threads)]
+    if native:
+        arms.append(("ripser-cpp", 1))
+    return list(dict.fromkeys(arms))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="directory for JSONL, shared fixtures and barcodes")
     parser.add_argument("--workload", choices=CASES, action="append")
+    parser.add_argument("--method", action="append", help="only run this method (repeatable)")
     parser.add_argument("--sweep", action="store_true")
+    parser.add_argument("--extended-peers", action="store_true", help="also run Ripser.py, GUDHI and Perseus")
+    parser.add_argument("--ripser-cpp", type=Path, help="path to compiled ripser_native.cpp")
+    parser.add_argument("--flash-cubical", action="store_true", help="also run FlashCubical")
     parser.add_argument("--record-peer-mismatches", action="store_true",
                         help="retain peer timings with mismatches clearly marked")
     parser.add_argument("--julia", default="julia")
@@ -124,6 +190,16 @@ def main():
     args = parser.parse_args()
     if min(args.threads, args.repeats) < 1:
         parser.error("threads and repeats must be positive")
+    workloads = args.workload or CASES
+    selected_methods = set(args.method or ())
+    available_methods = {
+        method for name in workloads
+        for method, _ in methods(CASES[name][0], name, args.threads, False,
+                                 args.extended_peers, args.ripser_cpp is not None, args.flash_cubical)
+    }
+    unknown = selected_methods - available_methods
+    if unknown:
+        parser.error(f"methods unavailable for the selected options: {', '.join(sorted(unknown))}")
     args.output.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     julia = [args.julia, "--startup-file=no", f"--project={args.project.resolve()}"]
@@ -136,12 +212,15 @@ def main():
     manifest = args.project / "Manifest.toml"
     if manifest.is_file():
         source["manifest_sha256"] = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    if args.ripser_cpp:
+        args.ripser_cpp = args.ripser_cpp.resolve()
+        source["ripser_cpp_sha256"] = hashlib.sha256(args.ripser_cpp.read_bytes()).hexdigest()
     (args.output / "environment.json").write_text(json.dumps(
         {"machine": machine, "source": source, "python": platform.python_version()},
         indent=2) + "\n")
     rejected = []
     with (args.output / "results.jsonl").open("w") as log:
-        for name in args.workload or CASES:
+        for name in workloads:
             workload, filename, size, dim, threshold = CASES[name]
             for n, radius in [(size, threshold), *(SWEEP[name] if args.sweep else [])]:
                 destination = args.output / f"{name}-{n}-{radius:g}"
@@ -153,31 +232,42 @@ def main():
                 with shared.open("rb") as data:
                     input_hash = hashlib.file_digest(data, "sha256").hexdigest()
                 reference = None
-                for method, threads in methods(workload, name, args.threads, (n, radius) != (size, threshold)):
+                arms = methods(workload, name, args.threads, (n, radius) != (size, threshold),
+                               args.extended_peers, args.ripser_cpp is not None, args.flash_cubical)
+                for method, threads in arms:
+                    if selected_methods and method not in selected_methods:
+                        continue
                     bars_file = destination / f"{method}-{threads}.tsv"
                     args_common = [str(n), str(dim), str(radius), str(args.repeats)]
-                    peer = method.startswith(("giotto", "cripser"))
-                    if peer:
-                        command = [sys.executable, HERE / "peers.py", workload, method, shared,
+                    peer = method.startswith(("giotto", "cripser", "gudhi", "ripser-", "perseus", "flash"))
+                    if method == "ripser-cpp":
+                        command = [args.ripser_cpp, shared, *args_common[:3]]
+                        record = run_cpp(command, env, destination, bars_file, args.repeats)
+                    elif peer:
+                        peer_input = input_file if method in POINT_METHODS else shared
+                        command = [sys.executable, HERE / "peers.py", workload, method, peer_input,
                                    bars_file, *args_common[:3], str(threads), args_common[-1]]
+                        record = run_process(command, env, destination)
                     else:
                         command = [*julia, "-t", str(threads), HERE / "bench.jl", workload, method,
                                    shared, input_file, bars_file, *args_common]
-                    record = run_process(command, env, destination)
+                        record = run_process(command, env, destination)
                     record.update(workload=name, size=n, threshold=None if np.isinf(radius) else radius,
                                   max_dimension=dim, method=method, field=2, input_sha256=input_hash,
                                   input_precision="Float32" if workload == "rips" and
-                                  method not in ("indexed", "pointwise-pairwise") else "Float64",
-                                  output_metadata="endpoints" if method.startswith("giotto") or
-                                  method == "cripser" else "endpoints and locations",
+                                  method not in POINT_METHODS else "Float64",
+                                  output_metadata="endpoints" if peer and method != "cripser-locations"
+                                  else "endpoints and locations",
+                                  timing_scope="in-memory with native text output" if method == "ripser-cpp"
+                                  else "in-memory API",
                                   threads=threads, blas_threads=1)
-                    if method in ("indexed", "pointwise-pairwise"):
+                    if method in POINT_METHODS:
                         record["point_source_sha256"] = hashlib.sha256(input_file.read_bytes()).hexdigest()
                     if not method.endswith("stages"):
                         files = ([bars_file.with_suffix(f".sample-{i}.tsv")
                                   for i in range(args.repeats + 1)] if peer else [bars_file])
                         precision = (np.float32 if name == "torus" and
-                                     method in ("indexed", "pointwise-pairwise") else np.float64)
+                                     method in POINT_METHODS else np.float64)
                         reference, bars, matches, differences = validate_barcodes(reference, files, precision)
                         record["barcode_matches_reference"] = all(matches)
                         record["barcode_checks"] = len(matches)

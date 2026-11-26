@@ -2,6 +2,7 @@
 module MultiparameterPersistence
 
 using LinearAlgebra
+using NearestNeighbors: KDTree, inrange!
 using Tables
 
 export Bifiltration, bifiltration, GridInvariant, hilbert_function,

@@ -5,6 +5,7 @@ authors = ["G. Vituri and contributors"]
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+NearestNeighbors = "b8a86587-4115-5ab1-83bc-aa920d37bbce"
 Tables = "bd369af6-aec1-5ad0-b16a-f7cc5008161c"
 
 [weakdeps]
@@ -16,6 +17,7 @@ MultiparameterPersistenceMLJExt = "MLJModelInterface"
 [compat]
 julia = "1.10"
 LinearAlgebra = "1"
+NearestNeighbors = "0.4.20"
 Tables = "1"
 MLJModelInterface = "1"
 Test = "1"

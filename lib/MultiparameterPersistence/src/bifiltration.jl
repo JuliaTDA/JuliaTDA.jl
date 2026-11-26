@@ -36,7 +36,7 @@ _faces(s) = length(s) == 1 ? Tuple{Vararg{Int}}[] :
     [Tuple(s[j] for j in eachindex(s) if j != i) for i in eachindex(s)]
 
 """
-    bifiltration(points, values; dim_max=1, max_scale=Inf, max_simplices=20_000)
+    bifiltration(points, values; dim_max=1, max_scale=Inf, max_simplices=20_000, backend=:auto)
 
 Function-Rips bifiltration: the grade of a simplex is its maximum pairwise
 Euclidean distance and maximum vertex function value. `points` are a vector of
@@ -55,9 +55,16 @@ edge length is at most `max_scale`. `dim_max` must be nonnegative, `max_scale`
 nonnegative (possibly `Inf`), and `max_simplices` at least the vertex count.
 Euler invariants concern this actual dimension-truncated complex, including the
 extra chain dimension, rather than a full Rips complex in all dimensions.
+Use `backend=:sparse` to enumerate cliques in the radius graph or
+`backend=:dense` to use a full distance matrix. `backend=:auto` keeps
+the dense path for very small inputs and enumerates cliques otherwise.
+It builds the radius graph by scanning pairs when a sample indicates that most
+pairs are within the radius, or when the input is unsuitable for a KD tree.
 """
 function bifiltration(points, values; dim_max::Integer=1, max_scale=Inf,
-        max_simplices::Integer=20_000)
+        max_simplices::Integer=20_000, backend::Symbol=:auto)
+    backend in (:auto, :sparse, :dense) ||
+        throw(ArgumentError("backend must be :auto, :sparse, or :dense"))
     X = points isa AbstractMatrix ? collect(eachcol(points)) : collect(points)
     n = length(X)
     n > 0 || throw(ArgumentError("points must be nonempty"))
@@ -69,20 +76,154 @@ function bifiltration(points, values; dim_max::Integer=1, max_scale=Inf,
     d > 0 && all(x -> length(x) == d && all(isfinite, x), X) ||
         throw(ArgumentError("finite, equally sized coordinate vectors required"))
     all(isfinite, values) || throw(ArgumentError("function values must be finite"))
-    D = [sqrt(sum(abs2, X[i] .- X[j])) for i in 1:n, j in 1:n]
-    ss = Tuple{Vararg{Int}}[]
-    gg = NTuple{2,Float64}[]
-    function visit(s::Vector{Int}, scale::Float64, level::Float64)
-        push!(ss, Tuple(s)); push!(gg, (scale, level))
-        length(ss) <= max_simplices || throw(ArgumentError("max_simplices exceeded; lower max_scale or dim_max"))
-        length(s) >= dim_max + 2 && return
-        for j in (last(s) + 1):n
-            r = max(scale, maximum(D[i, j] for i in s))
-            r <= max_scale && visit(vcat(s, j), r, max(level, values[j]))
+    max_size = dim_max >= n - 2 ? n : Int(dim_max) + 2
+    if backend === :dense || (backend === :auto && n < 16)
+        return _dense_function_rips(X, values, max_size, max_scale, max_simplices)
+    end
+    index = _function_rips_index(X, d, max_scale)
+    if backend === :auto && _dense_radius_sample(index, n)
+        index = nothing
+    end
+    return _sparse_function_rips(X, values, max_size, max_scale, max_simplices, index)
+end
+
+_rips_distance(a, b) = sqrt(sum(abs2, a .- b))
+
+function _add_rips_simplex!(simplices, grades, simplex, scale, level, max_simplices)
+    length(simplices) < max_simplices ||
+        throw(ArgumentError("max_simplices exceeded; lower max_scale or dim_max"))
+    push!(simplices, Tuple(simplex))
+    push!(grades, (scale, level))
+    return nothing
+end
+
+function _dense_function_rips(X, values, max_size, max_scale, max_simplices)
+    n = length(X)
+    D = [_rips_distance(X[i], X[j]) for i in 1:n, j in 1:n]
+    simplices, grades = Tuple{Vararg{Int}}[], NTuple{2,Float64}[]
+    function visit(simplex, scale, level)
+        _add_rips_simplex!(simplices, grades, simplex, scale, level, max_simplices)
+        length(simplex) >= max_size && return
+        for j in (last(simplex) + 1):n
+            grade = max(scale, maximum(D[i, j] for i in simplex))
+            grade <= max_scale && visit(vcat(simplex, j), grade, max(level, values[j]))
         end
     end
     for i in 1:n
         visit([i], 0.0, Float64(values[i]))
     end
-    return Bifiltration(ss, gg)
+    return Bifiltration(simplices, grades)
+end
+
+# Use the index only where the search coordinates preserve the input arithmetic.
+# Pad the candidate radius for rounding and underflow. Check the original
+# radius using the same distance computation as the dense backend.
+function _function_rips_index(X, dim, radius)
+    isfinite(radius) && 1 <= dim <= 12 || return nothing
+    all(x -> x isa AbstractVector{Float64} && axes(x, 1) == Base.OneTo(dim), X) ||
+        return nothing
+    limit = sqrt(floatmax(Float64) / dim) / 4
+    all(x -> all(y -> abs(y) <= limit, x), X) || return nothing
+    coordinates = stack(X)
+    bound = nextfloat(max(Float64(radius), sqrt(floatmin(Float64))) * (1 + 4dim * eps()))
+    return (; tree=KDTree(coordinates), coordinates, bound)
+end
+
+_dense_radius_sample(::Nothing, n) = false
+
+function _dense_radius_sample(index, n)
+    neighbors = Int[]
+    samples = 8
+    found = 0
+    for i in 0:(samples - 1)
+        empty!(neighbors)
+        inrange!(neighbors, index.tree, view(index.coordinates, :, 1 + div(i * n, samples)),
+            index.bound)
+        found += length(neighbors) - 1
+    end
+    return found > samples * (n - 1) ÷ 2
+end
+
+function _radius_candidates!(buffer, ::Nothing, i, n)
+    return (i + 1):n
+end
+
+function _radius_candidates!(buffer, index, i, n)
+    empty!(buffer)
+    inrange!(buffer, index.tree, view(index.coordinates, :, i), index.bound)
+    sort!(buffer)
+    return view(buffer, (searchsortedlast(buffer, i) + 1):length(buffer))
+end
+
+const _RipsCandidate = Tuple{Int,Float64}
+
+function _sparse_function_rips(X, values, max_size, max_scale, max_simplices, index)
+    n = length(X)
+    forward = [_RipsCandidate[] for _ in 1:n]
+    simplices, grades = Tuple{Vararg{Int}}[], NTuple{2,Float64}[]
+    neighbors = Int[]
+    for i in 1:n
+        _add_rips_simplex!(simplices, grades, (i,), 0.0, values[i], max_simplices)
+    end
+    if max_size >= 2
+        for i in 1:n, j in _radius_candidates!(neighbors, index, i, n)
+            distance = _rips_distance(X[i], X[j])
+            distance <= max_scale || continue
+            _add_rips_simplex!(simplices, grades, (i, j), distance,
+                max(Float64(values[i]), values[j]), max_simplices)
+            max_size > 2 && push!(forward[i], (j, distance))
+        end
+    end
+    if max_size > 2
+        buffers = [_RipsCandidate[] for _ in 3:max_size]
+        simplex = Int[]
+        for i in 1:n, (position, (j, distance)) in enumerate(forward[i])
+            push!(simplex, i, j)
+            common = _intersect_forward!(buffers[1], forward[i], position + 1, forward[j])
+            _extend_rips_clique!(simplices, grades, simplex, distance,
+                max(Float64(values[i]), values[j]), common, forward, buffers, values,
+                max_size, max_simplices)
+            empty!(simplex)
+        end
+    end
+    return Bifiltration(simplices, grades)
+end
+
+# Each candidate carries the largest edge to the current clique. Intersecting
+# with a new vertex's forward neighbors adds one edge to that maximum.
+function _intersect_forward!(common, candidates, start, neighbors)
+    empty!(common)
+    i, j = start, 1
+    @inbounds while i <= length(candidates) && j <= length(neighbors)
+        u, a = candidates[i]
+        v, b = neighbors[j]
+        if u == v
+            push!(common, (u, max(a, b)))
+            i += 1
+            j += 1
+        elseif u < v
+            i += 1
+        else
+            j += 1
+        end
+    end
+    return common
+end
+
+function _extend_rips_clique!(simplices, grades, simplex, scale, level, candidates,
+        forward, buffers, values, max_size, max_simplices)
+    for (position, (v, distance)) in enumerate(candidates)
+        push!(simplex, v)
+        grade = max(scale, distance)
+        next_level = max(level, values[v])
+        _add_rips_simplex!(simplices, grades, simplex, grade, next_level, max_simplices)
+        if length(simplex) < max_size
+            common = _intersect_forward!(buffers[length(simplex) - 1], candidates,
+                position + 1, forward[v])
+            _extend_rips_clique!(simplices, grades, simplex, grade, next_level, common,
+                forward, buffers, values, max_size, max_simplices)
+        end
+        pop!(simplex)
+    end
+    return nothing
 end

@@ -15,6 +15,7 @@ include("ada_mapper.jl")
 Aqua.test_all(JuliaTDA)
 
 include("p2_integration.jl")
+include("performance_roadmap.jl")
 
 # Datasets live in a submodule of MetricSpaces. Access is via qualification;
 # we alias it here for brevity. (Doing `using ...Datasets: name` is avoided on

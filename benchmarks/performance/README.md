@@ -1,5 +1,8 @@
 # Persistence performance benchmarks
 
+See the [cross-framework audit](../../PERFORMANCE_ROADMAP.md#cross-framework-audit--26-november-2026)
+for the matched timings and remaining bottlenecks.
+
 Use sibling checkouts of JuliaTDA and the dependency packages. From the workspace
 root, resolve them with JuliaTDA's local source setup.
 
@@ -42,7 +45,56 @@ Use `--workload torus`, `--workload klein`, `--workload o3`, `--workload lena` o
 `--workload volume` to select fixtures. Repeating the option selects multiple
 fixtures. Set `--threads` to change the threaded arms or `--repeats` to change
 the number of warm samples. Choose separate output directories for runs you
-want to keep.
+want to keep. Use repeatable `--method` options to time selected methods.
+The first selected method that returns a barcode supplies the reference, so
+include a Julia arm when verifying selected peers.
+
+## Additional CPU peers
+
+The extended run adds Ripser.py, GUDHI with edge collapse, and Perseus to the
+shared-matrix Rips comparisons. It also adds GUDHI's vertex-valued
+`CubicalComplex` to the cubical comparisons. On the torus, the added
+point-cloud arms time giotto-ph's KD-tree pipeline, SciPy's KD-tree followed
+by Ripser.py, and Perseus's point-cloud API. These timings include index and
+graph construction.
+
+```sh
+python -m pip install ripser==0.6.15 gudhi==3.13.0 perseus-tda==6.1.0
+python "$B/run.py" "$OUT/extended" --extended-peers --record-peer-mismatches
+```
+
+To include upstream C++ Ripser, build the benchmark adapter against an exact
+source revision with the optional upstream robin-hood hash table.
+
+```sh
+RIPSER=/tmp/juliatda-upstream-ripser
+git clone https://github.com/Ripser/ripser.git "$RIPSER"
+git -C "$RIPSER" checkout 01add51ff64aaf40889483260cc5c3b7d0f2a1e7
+git -C "$RIPSER" submodule update --init --recursive
+c++ -std=c++11 -O3 -DNDEBUG -DUSE_ROBINHOOD_HASHMAP -I "$RIPSER" \
+    "$B/ripser_native.cpp" -o "$RIPSER/ripser-native"
+python "$B/run.py" "$OUT/native" --extended-peers \
+    --ripser-cpp "$RIPSER/ripser-native" --record-peer-mismatches
+```
+
+C++ Ripser uses the same thresholded sparse engine as its CLI on a bounded
+dense matrix. Its timer starts after reading the shared Float32 matrix and
+includes matrix conversion, barcode computation and native text formatting.
+Each C++ sample runs in a fresh process. The runner records its binary hash
+and checks the round-tripped Float32 endpoints for every sample.
+
+FlashCubical provides a second specialized vertex-valued cubical baseline.
+This command builds the Python extension from the benchmarked revision.
+
+```sh
+python -m pip install 'git+https://github.com/T-prog123/FlashCubical.git@eaff91f54a126eed48170cdf1d92fef20537bec9'
+python "$B/run.py" "$OUT/flash" --workload lena --workload volume \
+    --flash-cubical --method cubical-union-find --method flash-cubical
+```
+
+Perseus 6.1.0's cubical API consumes top-cell values. The cubical fixture here
+assigns values to vertices. A top-cell benchmark requires a separate
+comparison with matching boundary conventions.
 
 ## Julia sweeps
 
@@ -93,3 +145,11 @@ measures discovery only. CUDA timings synchronize upload, compute, and download.
 VRAM is reported as a high-water mark for CuPy's device array pool. The separate
 device free-memory delta includes driver overhead and can reflect activity by
 other users of the device.
+
+
+## 26 November production sweeps
+
+The production sweeps cover packed edge collapse, Euler curves on CPU and CUDA,
+the full Mapper nerve, weak witness grades, neighbor density, function-Rips
+cliques, and sliced Wasserstein projection caching. Commands, backend choices,
+and raw CSVs are in the [verification report](../../docs/maintenance/2026-11-26-roadmap.md).

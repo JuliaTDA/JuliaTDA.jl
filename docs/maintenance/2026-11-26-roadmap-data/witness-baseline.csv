@@ -1,0 +1,3 @@
+workload,fixture,backend,julia_threads,median_ms,allocated_mib
+witness,768x24_dim2,baseline,1,55.960839,3.8583450317382812
+witness,128x12_dim4,baseline,1,4.447735000000001,3.3551025390625

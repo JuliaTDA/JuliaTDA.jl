@@ -1,0 +1,7 @@
+workload,fixture,backend,julia_threads,median_ms,allocated_mib
+collapse_sweep,torus5000,sparse,1,41.500106,4.136161804199219
+collapse_sweep,torus5000,packed,1,5.8644609999999995,9.467063903808594
+collapse_sweep,torus5000,auto,1,42.526540000000004,4.136161804199219
+collapse_ph,torus5000_H2,indexed,1,11.824053,8.658370971679688
+collapse_ph,torus5000_H2,packed,1,13.715347,15.5010986328125
+collapse_ph,torus5000_H2,auto,1,47.780093,10.170196533203125

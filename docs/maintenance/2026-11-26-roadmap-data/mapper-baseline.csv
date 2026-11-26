@@ -1,0 +1,4 @@
+workload,fixture,backend,julia_threads,median_ms,allocated_mib
+nerve,80_sliding_triangles,baseline,1,35.887966,90.08240509033203
+nerve,28_high_overlap_dim4,baseline,1,269.38532999999995,430.1827163696289
+nerve,32_staggered_overlap_dim4,baseline,1,359.90579099999997,535.7099990844727

@@ -35,6 +35,65 @@ def cubical_bars(result):
     return bars
 
 
+def rips_operation(args, data):
+    threshold = np.float32(args.threshold)
+    if args.method in ("ripser-py", "ripser-py-indexed"):
+        from ripser import ripser
+
+        def barcodes(matrix):
+            return ripser(matrix, distance_matrix=True, maxdim=args.dim, coeff=2,
+                          thresh=threshold)["dgms"]
+
+        if args.method == "ripser-py-indexed":
+            from scipy.sparse import triu
+            from scipy.spatial import cKDTree
+
+            def indexed_rips():
+                index = cKDTree(data)
+                matrix = index.sparse_distance_matrix(index, args.threshold, output_type="coo_matrix")
+                return barcodes(triu(matrix, k=1, format="csr"))
+
+            return "ripser", indexed_rips
+        return "ripser", lambda: barcodes(data)
+    if args.method == "gudhi-collapse":
+        import gudhi
+
+        def collapsed_rips():
+            rips = gudhi.RipsComplex(distance_matrix=data, max_edge_length=threshold)
+            tree = rips.create_simplex_tree(max_dimension=1)
+            tree.collapse_edges()
+            tree.expansion(args.dim + 1)
+            tree.compute_persistence(homology_coeff_field=2,
+                                     persistence_dim_max=tree.dimension() <= args.dim)
+            return [tree.persistence_intervals_in_dimension(d) for d in range(args.dim + 1)]
+
+        return "gudhi", collapsed_rips
+    if args.method in ("perseus", "perseus-indexed"):
+        import perseus
+
+        input_kwargs = ({"points": data, "threshold": args.threshold}
+                        if args.method == "perseus-indexed"
+                        else {"distances": data, "threshold": float(threshold)})
+
+        def perseus_rips():
+            return perseus.rips(**input_kwargs, maxdim=args.dim, coeff=2,
+                                threads=args.threads)["barcode"]
+
+        return "perseus-tda", perseus_rips
+
+    from gph import ripser_parallel
+
+    if args.method == "giotto-indexed":
+        return "giotto-ph", lambda: ripser_parallel(
+            data, metric="euclidean", maxdim=args.dim, coeff=2, thresh=args.threshold,
+            n_threads=args.threads, nearest_neighbors_params={"algorithm": "kd_tree"},
+        )["dgms"]
+    return "giotto-ph", lambda: ripser_parallel(
+        data, metric="precomputed", maxdim=args.dim, coeff=2, thresh=threshold,
+        n_threads=args.threads, collapse_edges=args.method == "giotto-collapse",
+    )["dgms"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workload")
@@ -51,21 +110,39 @@ def main():
     print("version", "NumPy", np.__version__, sep="\t")
     print("count", "threads", args.threads, sep="\t")
     if args.workload == "rips":
-        from gph import ripser_parallel
-
-        print("version", "giotto-ph", version("giotto-ph"), sep="\t")
-        matrix = np.fromfile(args.data, np.float32).reshape((args.n, args.n))
-        measure(lambda: ripser_parallel(
-            matrix, metric="precomputed", maxdim=args.dim, coeff=2,
-            thresh=np.float32(args.threshold), n_threads=args.threads,
-            collapse_edges=args.method == "giotto-collapse",
-        )["dgms"], rips_bars, args.repeats, args.output)
+        if args.method.endswith("-indexed"):
+            data = np.loadtxt(args.data, max_rows=args.n)
+        else:
+            data = np.fromfile(args.data, np.float32).reshape((args.n, args.n))
+        package, operation = rips_operation(args, data)
+        print("version", package, version(package), sep="\t")
+        measure(operation, rips_bars, args.repeats, args.output)
     else:
+        shape = (args.n,) * (2 if args.workload == "image" else 3)
+        grid = np.fromfile(args.data, np.float64).reshape(shape, order="F")
+        if args.method == "flash-cubical":
+            import flash_cubical
+
+            print("version", "flash-cubical", version("flash-cubical"), sep="\t")
+            measure(lambda: flash_cubical.compute(grid), lambda ph: ph.values[:, [2, 0, 1]],
+                    args.repeats, args.output)
+            return
+        if args.method == "gudhi-cubical":
+            import gudhi
+
+            def cubical():
+                grid_complex = gudhi.CubicalComplex(vertices=grid)
+                grid_complex.compute_persistence(homology_coeff_field=2)
+                return [grid_complex.persistence_intervals_in_dimension(d)
+                        for d in range(args.dim + 1)]
+
+            print("version", "gudhi", version("gudhi"), sep="\t")
+            measure(cubical, rips_bars, args.repeats, args.output)
+            return
+
         import cripser
 
         print("version", "cripser", version("cripser"), sep="\t")
-        shape = (args.n,) * (2 if args.workload == "image" else 3)
-        grid = np.fromfile(args.data, np.float64).reshape(shape, order="F")
         locations = args.method == "cripser-locations"
         result = measure(lambda: cripser.computePH(
             grid, maxdim=args.dim, top_dim=False, location="yes" if locations else "none",
