@@ -109,7 +109,8 @@ function stages(f, maxdim, parallel, repeats)
     end
 end
 
-function run_benchmark(workload, method, input, points_file, output, n, maxdim, radius, repeats)
+function run_benchmark(workload, method, input, points_file, output, n, maxdim, radius, repeats,
+                       collapse_passes=nothing, collapse_type=EdgeCollapsedRips)
     println("version\tJulia\t", VERSION)
     println("version\tTDARipserer\t", pkgversion(TDARipserer))
     println("count\tblas_threads\t", BLAS.get_num_threads())
@@ -126,8 +127,13 @@ function run_benchmark(workload, method, input, points_file, output, n, maxdim, 
             stages(Rips(D; threshold=thresh), maxdim, method == "parallel-stages", repeats)
             return
         else
-            operation = if method == "collapse"
-                () -> ripserer(EdgeCollapsedRips, D; dim_max=maxdim, threshold=thresh)
+            operation = if method in ("collapse", "backward-collapse", "iterated-collapse", "parallel-iterated-collapse")
+                backend = method == "collapse" ? :auto : :backward
+                default_passes = method in ("iterated-collapse", "parallel-iterated-collapse") ? 3 : 1
+                passes = isnothing(collapse_passes) ? default_passes : collapse_passes
+                alg = method == "parallel-iterated-collapse" ? :parallel_cohomology : :cohomology
+                () -> ripserer(collapse_type, D; dim_max=maxdim, threshold=thresh,
+                               backend, passes, alg)
             else
                 alg = method == "parallel" ? :parallel_cohomology :
                     method == "redzed" ? :redzed : :cohomology
@@ -136,20 +142,52 @@ function run_benchmark(workload, method, input, points_file, output, n, maxdim, 
             end
             measure(operation, repeats, "end_to_end"; check=barcode_signature)
         end
+    elseif workload == "alpha"
+        points = read_points(input, n)
+        length(points) == n || error("requested more points than the fixture contains")
+        diagrams = measure(() -> ripserer(Alpha, points; dim_max=maxdim, threshold=radius),
+            repeats, "end_to_end"; check=barcode_signature)
+        filtration = measure(() -> Alpha(points; threshold=radius), repeats, "alpha_filtration")
+        measure(() -> ripserer(filtration; dim_max=maxdim), repeats, "alpha_reduction";
+            check=barcode_signature)
     else
         N = workload == "image" ? 2 : 3
-        image = read_array(input, Float64, ntuple(_ -> n, N)...)
+        input_type = workload == "volume-byte" ? UInt8 : Float64
+        image = read_array(input, input_type, ntuple(_ -> n, N)...)
         alg = method == "cubical-union-find" ? :cubical_union_find : :cohomology
         diagrams = measure(() -> ripserer(Cubical, image; dim_max=maxdim,
             threshold=radius, alg), repeats, "end_to_end"; check=barcode_signature)
         filtration = measure(() -> Cubical(image; threshold=radius), repeats, "grid")
         if method == "cubical-union-find"
             if N == 3
-                stages(filtration, 1, false, repeats)
+                primal = falses(size(filtration.cubemap))
+                dual = falses(size(filtration.cubemap))
+                measure(() -> PH._cubical_h0(filtration, 0, primal), repeats, "H0")
+                measure(() -> PH._cubical_dual(filtration, 0, dual), repeats, "H2_dual")
+                if isdefined(PH, :_cubical_forests!) && length(filtration.data) >= (1 << 19)
+                    measure(() -> PH._cubical_forests!(filtration, 0, 0, primal, dual,
+                        Threads.nthreads() > 1), repeats, "H0_H2_forests")
+                end
+                measure(() -> PH._cubical_middle(filtration, 0, false, primal, dual),
+                    repeats, "H1_clearing_and_reduction")
+            elseif n > 1 && n * n <= typemax(Int32) - n - 2 &&
+                isdefined(PH, :_prepare_cubical_lower_stars)
+                primal, dual, masks, events = measure(
+                    () -> PH._prepare_cubical_lower_stars(filtration), repeats, "lower_stars")
+                println("count\tlower_star_events\t", length(events))
+                keys = PH._cubical_packed_keys(filtration, length(filtration.data))
+                order = measure(() -> PH._sort_cubical_lower_stars!(copy(events), filtration.data, keys),
+                    repeats, "lower_star_sort")
+                measure(() -> PH._cubical_lower_star_dual(filtration, 0, copy(dual), copy(masks), order),
+                    repeats, "H1_dual")
+                PH._cubical_lower_star_dual(filtration, 0, copy(dual), masks, order)
+                measure(() -> PH._cubical_lower_star_primal(filtration, 0, copy(primal), masks, order),
+                    repeats, "H0")
             else
-                measure(() -> PH._cubical_h0(filtration, 0), repeats, "H0")
+                primal = falses(size(filtration.cubemap))
+                measure(() -> PH._cubical_h0(filtration, 0, primal), repeats, "H0")
+                measure(() -> PH._cubical_dual(filtration, 0, nothing, primal), repeats, "H1_dual")
             end
-            measure(() -> PH._cubical_dual(filtration, 0), repeats, "H$(N - 1)_dual")
         else
             stages(filtration, maxdim, false, repeats)
         end
@@ -162,6 +200,13 @@ end
 if ARGS[1] == "prepare"
     prepare(ARGS[2], ARGS[3], ARGS[4], parse(Int, ARGS[5]))
 else
+    collapse_passes = length(ARGS) >= 10 ? parse(Int, ARGS[10]) : nothing
+    collapse_type = if length(ARGS) >= 11
+        ARGS[11] == "Int128" || throw(ArgumentError("unsupported collapse index type"))
+        EdgeCollapsedRips{Int128}
+    else
+        EdgeCollapsedRips
+    end
     run_benchmark(ARGS[1:5]..., parse(Int, ARGS[6]), parse(Int, ARGS[7]),
-        parse(Float64, ARGS[8]), parse(Int, ARGS[9]))
+        parse(Float64, ARGS[8]), parse(Int, ARGS[9]), collapse_passes, collapse_type)
 end

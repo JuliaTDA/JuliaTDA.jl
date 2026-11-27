@@ -96,6 +96,736 @@ Perseus 6.1.0's cubical API consumes top-cell values. The cubical fixture here
 assigns values to vertices. A top-cell benchmark requires a separate
 comparison with matching boundary conventions.
 
+## Rips edge-collapse follow-up
+
+The [Rips results](../../docs/maintenance/2026-11-26-rips-results.jsonl) record
+five, seven, or nine warmed calls per arm, using one or two physical cores. The
+Fractal fixture loads the supplied Float32 distance matrix and uses its
+enclosing radius (the smallest row maximum). The Julia arms return simplex
+locations along with the endpoints.
+
+```sh
+python "$B/run.py" "$OUT/rips-collapse" --extended-peers --threads 2 --repeats 7 \
+    --workload klein --workload o3 --workload fractal \
+    --method collapse --method backward-collapse --method iterated-collapse \
+    --method parallel-iterated-collapse --method perseus
+```
+
+`backward-collapse` makes one descending pass and `iterated-collapse` makes
+up to three. `parallel-iterated-collapse` adds component-wise cohomology when
+the collapsed graph has multiple connected components with edges. Use the
+public Julia API to reproduce the threaded arm.
+
+```julia
+ripserer(EdgeCollapsedRips, distances; threshold, dim_max,
+    backend=:backward, passes=3, alg=:parallel_cohomology)
+```
+
+The rank-reuse comparison adds held-out O(3) and sphere distance matrices.
+Generate both with the same seed and NumPy version as in the results.
+
+```sh
+mkdir -p "$OUT/rips-heldout"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python - "$OUT/rips-heldout" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+output = Path(sys.argv[1])
+rng = np.random.default_rng(20261126)
+quaternion = rng.normal(size=(2048, 4))
+quaternion /= np.linalg.norm(quaternion, axis=1, keepdims=True)
+w, x, y, z = quaternion.T
+o3 = np.column_stack([
+    1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w),
+    2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w),
+    2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y),
+])
+o3[1::2, :3] *= -1
+sphere = rng.normal(size=(900, 3))
+sphere /= np.linalg.norm(sphere, axis=1, keepdims=True)
+for name, points in (("o3-heldout", o3), ("sphere-heldout", sphere)):
+    with (output / f"{name}.bin").open("wb") as file:
+        for k in range(0, len(points), 128):
+            delta = points[k:k + 128, None, :] - points[None, :, :]
+            np.sqrt(np.einsum("ijk,ijk->ij", delta, delta)).astype(np.float32).tofile(file)
+PY
+
+for case in 'o3-heldout 2048 1.8' 'sphere-heldout 900 0.72'; do
+    read -r name n radius <<EOF
+$case
+EOF
+    prefix="$OUT/rips-heldout/$name"
+    taskset -c 10,12 julia --project=JuliaTDA.jl -t 2 "$B/bench.jl" rips \
+        parallel-iterated-collapse "$prefix.bin" - "$prefix-julia.tsv" "$n" 3 "$radius" 9
+    taskset -c 10,12 python "$B/peers.py" rips perseus \
+        "$prefix.bin" "$prefix-perseus.tsv" "$n" 3 "$radius" 2 9
+done
+```
+
+The repeated O(3) 2,048 comparison pins both packages to CPUs 8 and 14.
+The final optional positional argument to `bench.jl` sets the pass limit
+for a collapse method. The six-pass comparison uses the following commands.
+
+```sh
+prefix="$OUT/rips-heldout/o3-heldout"
+taskset -c 8,14 julia --startup-file=no --project=JuliaTDA.jl -t 2 "$B/bench.jl" rips \
+    parallel-iterated-collapse "$prefix.bin" - "$prefix-julia-6.tsv" 2048 3 1.8 9 6
+taskset -c 8,14 python "$B/peers.py" rips perseus \
+    "$prefix.bin" "$prefix-perseus-2.tsv" 2048 3 1.8 2 9
+```
+
+The held-out Dragon comparison uses 2,000 points, 81,125 edges at cutoff
+0.024, and homology through H₂. The following commands reproduce the one-core
+comparison. For C++ Ripser, use the [native build above](#additional-cpu-peers).
+
+```sh
+mkdir -p "$OUT/rips-heldout"
+prefix="$OUT/rips-heldout/dragon"
+julia --startup-file=no --project=JuliaTDA.jl "$B/bench.jl" prepare rips \
+    TDARipserer.jl/benchmark/data/dragon2000.pts "$prefix.bin" 2000
+taskset -c 10 julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" rips \
+    iterated-collapse "$prefix.bin" - "$prefix-julia.tsv" 2000 2 0.024 9 3
+for peer in perseus giotto-collapse gudhi-collapse ripser-py; do
+    taskset -c 10 python "$B/peers.py" rips "$peer" "$prefix.bin" \
+        "$prefix-$peer.tsv" 2000 2 0.024 1 9
+done
+for sample in 0 1 2 3 4 5 6 7 8 9; do
+    taskset -c 10 "$RIPSER/ripser-native" "$prefix.bin" 2000 2 0.024 >"$prefix-native-$sample.txt"
+done
+```
+
+### Larger Rips fixtures and timing dispersion
+
+`scale_rips.py` generates O(3) distance matrices of 4,096 and 8,192 points
+and a spherical cloud of 4,096 points using NumPy and a fixed seed. Both
+packages use the same Float32 distances, cutoff, and F₂ field through H₃.
+The default O(3) calls use up to six backward passes. The sphere uses up to
+three.
+
+```sh
+mkdir -p "$OUT"
+BASELINE=/path/to/baseline/JuliaTDA.jl
+python "$B/scale_rips.py" "$OUT/rips-scale" --baseline-project "$BASELINE" \
+    --cpus 10,12 >"$OUT/rips-scale.jsonl"
+```
+
+Each fixture uses six blocks, one for each ordering of the baseline Julia,
+current Julia, and Perseus arms. Each process gets a cold call and a warm-up
+call before the timed calls. The default is three timed calls per block
+and 18 per arm. The data include every timed call, the
+quartiles, peak process RSS, and a paired percentile bootstrap interval
+computed by resampling the six ratios of block medians. The comparison checks
+interval multisets, including essential intervals and multiplicities.
+
+The dense edge-key comparison uses the same backward pass limit for both
+Julia versions. Use a fresh output directory when changing the fixture
+seed. The runner reuses any matrix already in that directory.
+The worker-only rerun uses Julia 1.12's explicit `-t 2,0` setting.
+
+```sh
+python "$B/scale_rips.py" "$OUT/rips-keys-o3-2048" --baseline-project "$BASELINE" \
+    --case o3-heldout --fixture-seed 20261126 --cpus 0,2 --samples-per-block 8 \
+    >"$OUT/rips-keys-o3-2048.jsonl"
+python "$B/scale_rips.py" "$OUT/rips-keys-sphere-4096" --baseline-project "$BASELINE" \
+    --case sphere-4096 --cpus 10,12 --samples-per-block 5 \
+    >"$OUT/rips-keys-sphere-4096.jsonl"
+python "$B/scale_rips.py" "$OUT/rips-keys-o3-8192" --baseline-project "$BASELINE" \
+    --case o3-8192 --fixture-seed 20261128 --passes 10 --cpus 8,14 \
+    >"$OUT/rips-keys-o3-8192.jsonl"
+python "$B/scale_rips.py" "$OUT/rips-keys-o3-8192-workers" --baseline-project "$BASELINE" \
+    --case o3-8192 --fixture-seed 20261128 --passes 10 --cpus 10,12 \
+    --no-interactive-thread >"$OUT/rips-keys-o3-8192-workers.jsonl"
+python "$B/scale_rips.py" "$OUT/rips-keys-o3-11264" --baseline-project "$BASELINE" \
+    --case o3-11264 --fixture-seed 20261129 --cpus 24,28 --samples-per-block 2 \
+    >"$OUT/rips-keys-o3-11264.jsonl"
+```
+
+The later-neighbor scan uses the same matrix recipes with an updated
+baseline checkout. The 12,288-point case selects Int128 simplex indices
+and uses ten backward passes for both Julia arms.
+
+```sh
+python "$B/scale_rips.py" "$OUT/rips-later-o3-12288" --baseline-project "$BASELINE" \
+    --case o3-12288 --fixture-seed 20261129 --cpus 0,2 --samples-per-block 2 \
+    --no-interactive-thread >"$OUT/rips-later-o3-12288.jsonl"
+```
+
+The one-core peer comparison reuses the 4,096-point sphere matrix.
+
+```sh
+MATRIX="$OUT/rips-keys-sphere-4096/sphere-4096.bin"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+taskset -c 8 julia --startup-file=no -t1 --project=JuliaTDA.jl "$B/bench.jl" \
+    rips iterated-collapse "$MATRIX" - "$OUT/sphere-julia.tsv" 4096 3 0.4 5 3
+for peer in perseus giotto-collapse gudhi-collapse; do
+    taskset -c 8 python "$B/peers.py" rips "$peer" "$MATRIX" \
+        "$OUT/sphere-$peer.tsv" 4096 3 0.4 1 5
+done
+```
+
+### Exact bottleneck distance
+
+Run the distance-only comparison on the same 4,096 intervals per diagram.
+The generator uses dyadic Float64 endpoints so both engines can return
+the same exact distance. The raw record includes the seeds and generation
+order for the smaller cases.
+
+```sh
+DATA="$OUT/bottleneck"
+mkdir -p "$DATA"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+taskset -c 30 python - "$DATA" <<'PY'
+from pathlib import Path
+from time import perf_counter
+import sys
+import gudhi
+import numpy as np
+
+rng = np.random.default_rng(426610)
+diagrams = []
+for side in ("left", "right"):
+    births = rng.integers(0, 2**23, 4096)
+    lengths = rng.integers(2**17, 2**20, 4096)
+    points = np.column_stack((births, births + lengths)).astype(np.float64) / 2**20
+    points.tofile(Path(sys.argv[1]) / f"matching-4096-{side}.bin")
+    diagrams.append(points)
+expected = gudhi.bottleneck_distance(*diagrams, e=0)
+for _ in range(5):
+    start = perf_counter()
+    value = gudhi.bottleneck_distance(*diagrams, e=0)
+    print(perf_counter() - start, value)
+    assert value == expected
+PY
+taskset -c 30 julia --startup-file=no -t1 --project=JuliaTDA.jl - "$DATA" <<'JL'
+using TDAPersistenceDiagrams
+function load_diagram(root, side)
+    points = read!(joinpath(root, "matching-4096-$side.bin"), Matrix{Float64}(undef, 2, 4096))
+    return PersistenceDiagram([(points[1, i], points[2, i]) for i in axes(points, 2)])
+end
+left, right = load_diagram(ARGS[1], "left"), load_diagram(ARGS[1], "right")
+expected = Bottleneck()(left, right)
+for _ in 1:5
+    GC.gc()
+    sample = @timed Bottleneck()(left, right)
+    println(sample.time, " ", sample.bytes, " ", sample.value)
+    @assert sample.value === expected
+end
+JL
+```
+
+### Exact bottleneck matching
+
+The matching comparison uses Oineus with `delta=0.0` and includes essential
+intervals. It starts with the same Float64 endpoints in memory and checks
+the complete assignments and their exact maximum cost after each call.
+Each of six alternating blocks discards its first timed call as warm-up.
+
+```sh
+python -m pip install oineus==0.9.31
+python "$B/compare_bottleneck_matching.py" \
+    "$OUT/bottleneck/matching-4096-left.bin" "$OUT/bottleneck/matching-4096-right.bin" \
+    --cpu 8 >"$OUT/bottleneck-matching-4096.jsonl"
+```
+
+To reproduce the H₀ comparison, generate the 8,192-point worker-only and
+12,288-point Rips fixtures above. Extract dimension zero from the first
+optimized block for each, preserving its two essential intervals.
+
+```sh
+python - "$OUT" <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+
+root = Path(sys.argv[1])
+rng = np.random.default_rng(20261130)
+for n, side, folder in (
+    (8192, "left", "rips-keys-o3-8192-workers"),
+    (12288, "right", "rips-later-o3-12288"),
+):
+    table = np.loadtxt(root / folder / f"o3-{n}/block-1/optimized.tsv", ndmin=2)
+    points = table[table[:, 0] == 0, 1:3]
+    assert len(points) == n
+    rng.shuffle(points)
+    points.tofile(root / f"matching-o3-h0-{side}.bin")
+PY
+python "$B/compare_bottleneck_matching.py" \
+    "$OUT/matching-o3-h0-left.bin" "$OUT/matching-o3-h0-right.bin" \
+    --cpu 12 --samples 2 >"$OUT/bottleneck-matching-o3-h0.jsonl"
+```
+
+The Bonsai comparison uses dimension one from the 64³ and 128³ cubical
+exports below, with all tied coordinates retained. Apply the same extraction
+and shuffle to those exports using seed `2261130`, taking dimension one.
+
+### Exact Wasserstein matching
+
+Generate the dyadic diagrams from the exact bottleneck distance section.
+Both engines return a full assignment for the same `p` and ground norm `q`.
+Each case has six alternating blocks on one physical core, with two reported
+samples per block. The runner verifies index coverage and reconstructs the
+cost of each returned assignment. Each block and engine starts with one
+untimed call and one discarded warm-up sample.
+
+```sh
+python -m pip install numpy==2.4.6 scipy==1.17.1 gudhi==3.13.0 POT==0.9.6.post1
+DATA="$OUT/bottleneck"
+for params in '1 inf' '2 2'; do
+    read -r p q <<<"$params"
+    python "$B/compare_bottleneck_matching.py" \
+        "$DATA/matching-4096-left.bin" "$DATA/matching-4096-right.bin" \
+        --cpu 8 --samples 2 --wasserstein "$p" "$q" >"$OUT/wasserstein-4096-w$p.jsonl"
+done
+
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+
+root = Path(sys.argv[1])
+for side, n, essential in (
+    ("left", 1024, [(-3, np.inf), (-1, np.inf), (2, np.inf)]),
+    ("right", 4096, [(-2.875, np.inf), (-1.125, np.inf), (2.375, np.inf)]),
+):
+    points = np.fromfile(root / f"matching-4096-{side}.bin").reshape(-1, 2)
+    np.concatenate((points[:n], essential)).tofile(root / f"matching-unbalanced-{side}.bin")
+PY
+
+for params in '1 inf 8' '2 2 4'; do
+    read -r p q batch <<<"$params"
+    python "$B/compare_bottleneck_matching.py" \
+        "$DATA/matching-unbalanced-left.bin" "$DATA/matching-unbalanced-right.bin" \
+        --cpu 8 --samples 2 --batch-size "$batch" --wasserstein "$p" "$q" \
+        >"$OUT/wasserstein-unbalanced-w$p.jsonl"
+done
+```
+
+For the Bonsai comparison, take the first 4,096 intervals on each side after
+the seeded H₁ shuffle in the bottleneck matching section.
+
+```sh
+for side in left right; do
+    dd if="$OUT/matching-bonsai-h1-$side.bin" \
+        of="$DATA/matching-bonsai-4096-$side.bin" bs=65536 count=1 status=none
+done
+python "$B/compare_bottleneck_matching.py" \
+    "$DATA/matching-bonsai-4096-left.bin" "$DATA/matching-bonsai-4096-right.bin" \
+    --cpu 14 --samples 2 --wasserstein 1 inf >"$OUT/wasserstein-bonsai-w1.jsonl"
+```
+
+Batch results report the total elapsed time divided by the number of calls.
+Use `--previous-project` with a local JuliaTDA environment that resolves the
+previous diagram package to include a pre-change baseline in each block.
+
+### Ordered Wasserstein matching on O(3) H₀
+
+Generate the two O(3) H₀ diagrams from the bottleneck matching section.
+For the GUDHI + POT comparison, move essential intervals to the end of both
+inputs. GUDHI 3.13.0 returns finite indices relative to its filtered arrays
+and essential indices relative to the supplied diagrams, which can overlap
+when essential intervals are interleaved. The Julia-only scale test keeps
+the original index order and replicates each diagram 32 times.
+
+```sh
+python - "$OUT" <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+
+root = Path(sys.argv[1])
+for side in ("left", "right"):
+    points = np.fromfile(root / f"matching-o3-h0-{side}.bin").reshape(-1, 2)
+    finite = np.isfinite(points[:, 1])
+    np.concatenate((points[finite], points[~finite])).tofile(root / f"o3-essentials-last-{side}.bin")
+    np.tile(points, (32, 1)).tofile(root / f"o3-replicated-32-{side}.bin")
+
+rng = np.random.default_rng(124125)
+x = 1.25 + np.arange(200_000) * 2.0**-20
+for side, deaths in (("left", x), ("right", x + 2.0**-22)):
+    points = np.column_stack((np.zeros(len(x)), deaths))
+    rng.shuffle(points)
+    points.tofile(root / f"distinct-200k-{side}.bin")
+PY
+python "$B/compare_bottleneck_matching.py" \
+    "$OUT/o3-essentials-last-left.bin" "$OUT/o3-essentials-last-right.bin" \
+    --cpu 8 --samples 2 --julia-batch-size 64 --wasserstein 1 inf \
+    >"$OUT/o3-w1-flow.jsonl"
+python "$B/compare_bottleneck_matching.py" \
+    "$OUT/o3-essentials-last-left.bin" "$OUT/o3-essentials-last-right.bin" \
+    --cpu 14 --samples 2 --wasserstein 2 2 >"$OUT/o3-w2.jsonl"
+taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
+    "$B/bench_bottleneck_matching.jl" \
+    "$OUT/o3-replicated-32-left.bin" "$OUT/o3-replicated-32-right.bin" 7 1 Inf
+taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
+    "$B/bench_bottleneck_matching.jl" \
+    "$OUT/distinct-200k-left.bin" "$OUT/distinct-200k-right.bin" 5 1 Inf 4
+```
+
+### Sparse Wasserstein matching on general diagrams
+
+Use the dyadic 4,096-point fixtures from the bottleneck section and the
+entire 64³ and 128³ Bonsai H₁ diagrams. Set `PREVIOUS_PROJECT` to an umbrella
+environment resolving TDAPersistenceDiagrams before the sparse solver.
+The comparison below rotates the three engines through all positions for
+the dyadic cases. The complete Bonsai run batches 24 calls in Julia.
+
+```sh
+for params in '1 inf 8' '2 2 10'; do
+    read -r p q cpu <<<"$params"
+    python "$B/compare_bottleneck_matching.py" \
+        "$OUT/bottleneck/matching-4096-left.bin" "$OUT/bottleneck/matching-4096-right.bin" \
+        --cpu "$cpu" --samples 2 --previous-project "$PREVIOUS_PROJECT" \
+        --wasserstein "$p" "$q" >"$OUT/sparse-wasserstein-4096-w$p.jsonl"
+done
+python "$B/compare_bottleneck_matching.py" \
+    "$OUT/matching-bonsai-h1-left.bin" "$OUT/matching-bonsai-h1-right.bin" \
+    --cpu 12 --samples 1 --julia-batch-size 24 --wasserstein 1 inf \
+    >"$OUT/sparse-wasserstein-bonsai-full.jsonl"
+```
+
+The large synthetic comparison permutes 512 separated groups of intervals.
+The gap between groups exceeds the sum of both diagonal costs for every
+pair across a group boundary. Sum the GUDHI optima in their powered units
+to check the whole assignment. Julia receives the shuffled diagrams
+without group labels.
+
+```sh
+python - "$OUT" "$B" <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+
+root = Path(sys.argv[1])
+sys.path.insert(0, sys.argv[2])
+from compare_bottleneck_matching import verify_pot
+from gudhi.wasserstein import wasserstein_distance
+
+rng = np.random.default_rng(664872)
+diagrams = []
+for side, n in (("left", 64), ("right", 80)):
+    starts = (np.arange(512) * 32 * 2**20)[:, None]
+    births = starts + rng.integers(0, 2**22, size=(512, n))
+    widths = rng.integers(2**17, 2**20, size=(512, n))
+    intervals = np.stack((births, births + widths), axis=-1).astype(np.float64) / 2**20
+    diagrams.append(intervals)
+    shuffled = intervals.reshape(-1, 2).copy()
+    rng.shuffle(shuffled)
+    shuffled.tofile(root / f"matching-clustered-{side}.bin")
+for p, q in ((1, np.inf), (2, 2)):
+    objective = 0.0
+    for left, right in zip(*diagrams):
+        result = wasserstein_distance(left, right, order=p, internal_p=q, matching=True)
+        objective += verify_pot(result, left, right, p, q)**p
+    print(p, q, objective**(1/p))
+PY
+for params in '1 inf 8' '2 2 4'; do
+    read -r p q batch <<<"$params"
+    taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
+        "$B/bench_bottleneck_matching.jl" \
+        "$OUT/matching-clustered-left.bin" "$OUT/matching-clustered-right.bin" 7 "$p" "$q" "$batch"
+done
+```
+
+## Cubical optimization follow-up
+
+The [cubical results](../../docs/maintenance/2026-11-26-cubical-results.jsonl)
+record five warmed one-thread calls for each arm. The 3D stage probes now
+measure the accelerated primal pass, dual pass, and residual H₁ reduction.
+The bit-tree follow-up also records whole-process peak RSS, including Julia
+startup, compilation, and the stage probes.
+For 2D, the lower-star follow-up records local preprocessing and event sorting.
+The sweep probes copy their starting parent arrays between calls. The reverse
+sweep also copies the masks, and the primal probe uses the pruned masks.
+Use `--workload lena --workload volume --sweep` for the image sizes and the
+64³ quantized volume. The added cases can be generated from the workspace root.
+
+```sh
+DATA="$OUT/cubical-follow-up"
+mkdir -p "$DATA"
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+output = Path(sys.argv[1])
+for name, size in (("bonsai", 64), ("bonsai128", 128)):
+    with open(f"TDARipserer.jl/benchmark/data/bonsai{size}.dipha", "rb") as source:
+        np.fromfile(source, dtype=np.int64, count=7)
+        np.fromfile(source, dtype=np.float64).tofile(output / f"{name}.bin")
+np.random.default_rng(710392).random(46**3).tofile(output / "noise.bin")
+np.random.default_rng(593873).standard_normal(64**3).tofile(output / "gaussian64.bin")
+uniform128 = np.random.default_rng(710393).random(128**3)
+uniform128.tofile(output / "uniform128.bin")
+np.floor(uniform128 * 256).tofile(output / "uniform-byte128.bin")
+np.random.default_rng(593874).standard_normal(96**3).tofile(output / "gaussian96.bin")
+np.random.default_rng(710394).random(144**3).tofile(output / "uniform144.bin")
+np.floor(np.random.default_rng(710397).random(160**3) * 256).tofile(output / "uniform-byte160.bin")
+uniform192 = np.random.default_rng(710401).random(192**3)
+uniform192.tofile(output / "uniform192.bin")
+np.floor(uniform192 * 256).tofile(output / "uniform-byte192.bin")
+PY
+
+for case in 'bonsai 64' 'bonsai128 128' 'noise 46' 'gaussian64 64'; do
+    read -r fixture size <<EOF
+$case
+EOF
+    julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+        volume cubical-union-find "$DATA/$fixture.bin" unused "$DATA/$fixture-julia.tsv" \
+        "$size" 2 inf 5
+    for peer in flash-cubical cripser-locations; do
+        python "$B/peers.py" volume "$peer" "$DATA/$fixture.bin" "$DATA/$fixture-$peer.tsv" \
+            "$size" 2 inf 1 5
+    done
+done
+```
+
+The larger continuous-volume comparison adds `uniform128 128` and
+`gaussian96 96` and repeats `bonsai128 128` as the byte-valued control with
+Float64 input. All implementations start from the same resident Float64
+arrays. Each implementation starts in a fresh process per block and runs a
+cold call, one warm-up call, and three measured calls. The six orderings give 18
+measured calls per implementation and fixture. The complete interval
+multiset is checked on all calls, and the Julia arms also match interval
+locations. The `uniform144 144` comparison across the former tree dispatch
+limit uses two measured calls per block for 12 calls per implementation.
+The packed-grade follow-up repeats the six-block design on `bonsai128 128`
+and `uniform-byte128 128`, with `uniform128 128` as the continuous control.
+The isolated Bonsai H₁ comparison reuses the same forests and runs garbage
+collection before each timed call.
+The wide-key comparison uses the same six-block procedure on
+`uniform-byte160 160`, `bonsai128 128`, and the continuous control
+`gaussian96 96`. The quantized 160³ fixture exceeds the 24-bit cell ID
+range with 32,461,759 cells in the cubemap.
+The primal-bucket follow-up repeats these cases. For 160³, the verifier
+uses typed Julia cube metadata access and checks the same hashes.
+The active-row comparison adds `uniform-byte192 192`. It uses the typed
+verifier and two timed calls per block, for 12 measured calls per arm.
+The input has 7,077,888 vertices and exceeds the tree limit before the
+dual forest and apparent-pair projection.
+The grouped-tail comparison repeats the same byte fixtures. The
+continuous `uniform192 192` comparison alternates the two implementations
+over six blocks and uses two measured calls per block.
+The memory follow-up on the two 192³ volumes uses fresh processes in
+six counterbalanced blocks. It records Linux peak RSS and checks the
+interval count on every call. Separate runs verify the complete barcodes
+and Julia cell locations so their verification buffers stay outside the
+memory samples.
+
+To measure the ranked cubemap workspace changes, point `BEFORE_CUBICAL`
+at a JuliaTDA environment that resolves TDARipserer before this change.
+The runner uses one cold call, one warm-up and one reported call in each
+of six blocks. Linux peak RSS includes process startup and all three calls.
+
+```sh
+python "$B/compare_cubical_memory.py" "$DATA/uniform192.bin" 192 2589163 \
+    --cpu 14 --previous-project "$BEFORE_CUBICAL" --julia-project JuliaTDA.jl \
+    >"$OUT/cubical-workspace-uniform192.jsonl"
+```
+
+On 3D volumes of at least 524,288 vertices, the cubical backend overlaps
+the H₀ and H₂ forests when Julia has multiple threads. The bitset H₁
+backend also prepares row ranks alongside the columns. The combined
+`H0_H2_forests` stage excludes allocation of the masks. Run the same
+Bonsai 128³ workload with `-t 1` and `-t 2` to compare the two paths.
+
+The end-to-end timer calls `ripserer(Cubical, volume; ...)` with the input
+array. It can use the lossless byte encoding on floating-point volumes
+with integer grades, or exact integer ranks on large continuous volumes.
+The timed output contains barcodes and locations in the original grades.
+Reading `diagram.filtration.cubemap` expands a packed map on demand. The
+separate stage probes start from an explicitly constructed, fully expanded
+`Cubical`.
+
+```sh
+julia --startup-file=no --project=JuliaTDA.jl -t 2 "$B/bench.jl" \
+    volume cubical-union-find "$DATA/bonsai128.bin" unused "$DATA/bonsai128-julia-2t.tsv" \
+    128 2 inf 5
+```
+
+The byte-valued benchmark uses the same Bonsai grades. Save the bytes before
+timing so both arms start with the same in-memory UInt8 volume.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+directory = Path(sys.argv[1])
+grades = np.fromfile(directory / "bonsai128.bin", dtype=np.float64)
+byte_grades = grades.astype(np.uint8)
+assert np.array_equal(grades, byte_grades)
+byte_grades.tofile(directory / "bonsai128-byte.bin")
+PY
+julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+    volume-byte cubical-union-find "$DATA/bonsai128-byte.bin" unused "$DATA/bonsai128-byte-julia.tsv" \
+    128 2 255 5
+python "$B/peers.py" volume-byte flash-cubical "$DATA/bonsai128-byte.bin" \
+    "$DATA/bonsai128-byte-flash.tsv" 128 2 255 1 5
+```
+
+The additional 2D fixtures use the full Lena 2048² image and seeded
+Float64 uniform and Gaussian noise. Use the same commands with `image` as the workload and
+`1` as the maximum homology dimension.
+
+```sh
+julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+    prepare image TDARipserer.jl/benchmark/data/lena2048.dipha "$DATA/lena2048.bin" 2048
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+import numpy as np
+
+destination = Path(sys.argv[1])
+np.random.default_rng(382066).random(512**2).tofile(destination / "noise512.bin")
+np.random.default_rng(736985).standard_normal(1024**2).tofile(destination / "gaussian1024.bin")
+PY
+for case in 'lena2048 2048' 'noise512 512' 'gaussian1024 1024'; do
+    read -r fixture size <<EOF
+$case
+EOF
+    julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+        image cubical-union-find "$DATA/$fixture.bin" unused "$DATA/$fixture-julia.tsv" \
+        "$size" 1 inf 5
+    python "$B/peers.py" image flash-cubical "$DATA/$fixture.bin" "$DATA/$fixture-flash.tsv" \
+        "$size" 1 inf 1 5
+done
+```
+
+#### Measuring the first cubical call
+
+Set `BEFORE_PRECOMPILE` to an environment with the same cubical kernels
+and the previous TDARipserer package cache configuration. Run the
+commands from the workspace root with FlashCubical installed in the
+active Python environment. Load both Julia environments once so the
+timed processes reuse the existing package caches.
+
+```sh
+julia --startup-file=no -t1 --project="$BEFORE_PRECOMPILE" -e 'using TDARipserer'
+julia --startup-file=no -t1 --project=JuliaTDA.jl -e 'using TDARipserer'
+
+python "$B/compare_cubical_memory.py" "$DATA/gaussian96.bin" 96 321629 \
+    --cpu 8 --cold-only --previous-project "$BEFORE_PRECOMPILE" \
+    --julia-project JuliaTDA.jl >"$OUT/cubical-gaussian96-first-call.jsonl"
+python "$B/compare_cubical_memory.py" "$DATA/uniform192.bin" 192 2589163 \
+    --cpu 14 --cold-only --previous-project "$BEFORE_PRECOMPILE" \
+    --julia-project JuliaTDA.jl >"$OUT/cubical-uniform192-first-call.jsonl"
+```
+
+Choose an available physical core for each comparison. The runner starts
+a fresh process for each arm in each of the six possible orders. Its
+first-call timer includes Julia's remaining JIT work. It also records
+wall time for the whole process, import and input loading times, Linux
+peak RSS, and Julia's reported compilation time.
+
+For the wider pivot tree comparison, set `BEFORE_WIDE_TREE` to the
+environment with the four-level pivot tree. Load it and the current
+environment once as above. Generate the held-out uniform fixture and
+run the same six-block comparison.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+np.random.default_rng(526107).random(208**3).tofile(Path(sys.argv[1]) / "uniform208.bin")
+PY
+python "$B/compare_cubical_memory.py" "$DATA/uniform208.bin" 208 3293780 \
+    --cpu 12 --cold-only --previous-project "$BEFORE_WIDE_TREE" \
+    --julia-project JuliaTDA.jl >"$OUT/cubical-uniform208-first-call.jsonl"
+```
+
+For the shared-rank and package-load comparison, set `BEFORE_CUBICAL_MEMORY`
+to an environment with the wider tree and independent copies of the
+previous TDARipserer and TDAPersistenceDiagrams packages. Use the
+same 208³ fixture and generate the 256³ uniform fixture below. Load both
+environments once before timing.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+np.random.default_rng(621753).random(256**3).tofile(Path(sys.argv[1]) / "uniform256.bin")
+PY
+python "$B/compare_cubical_memory.py" "$DATA/uniform208.bin" 208 3293780 \
+    --cpu 12 --cold-only --previous-project "$BEFORE_CUBICAL_MEMORY" \
+    --julia-project JuliaTDA.jl >"$OUT/cubical-memory-uniform208.jsonl"
+python "$B/compare_cubical_memory.py" "$DATA/uniform256.bin" 256 6145975 \
+    --cpu 10 --cold-only --previous-project "$BEFORE_CUBICAL_MEMORY" \
+    --julia-project JuliaTDA.jl >"$OUT/cubical-memory-uniform256.jsonl"
+```
+
+For the square-ID reuse follow-up, run the same 208³ and 256³ commands
+with the baseline that already shares 26-bit ranks and cofacet links
+and defers ScientificTypes. Both packages should resolve to independent
+source copies in the baseline environment.
+
+## Alpha complex follow-up
+
+The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)
+compare complete H₀–H₂ or H₀–H₁ barcodes over F₂ on the same Float64 point
+clouds. The end-to-end timer includes Delaunay triangulation, grade propagation,
+and persistence. The Julia runner records filtration and reduction timings
+separately. The GUDHI arm uses `precision="safe"` and converts radii to the
+circumdiameters returned by Julia. Compare sorted interval multisets by
+dimension, including multiplicities and infinite deaths. The stored comparison
+uses absolute tolerance `1e-8` and relative tolerance `1e-6` for finite endpoints.
+
+```sh
+DATA="$OUT/alpha-follow-up"
+mkdir -p "$DATA"
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+points = np.random.default_rng(719408).random((4096, 3))
+np.savetxt(Path(sys.argv[1]) / 'uniform4096.pts', points, fmt='%.17g')
+PY
+
+for case in 'dragon500 dragon2000.pts 500 2' 'dragon2000 dragon2000.pts 2000 2' \
+    'annulus2000 annulus10k.pts 2000 1' 'uniform4096 uniform4096.pts 4096 2'; do
+    read -r fixture source n maxdim <<EOF
+$case
+EOF
+    input="TDARipserer.jl/benchmark/data/$source"
+    if [ "$fixture" = uniform4096 ]; then input="$DATA/$source"; fi
+    julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+        alpha alpha "$input" unused "$DATA/$fixture-julia.tsv" "$n" "$maxdim" inf 7
+    python "$B/peers.py" alpha gudhi-alpha "$input" "$DATA/$fixture-gudhi.tsv" \
+        "$n" "$maxdim" inf 1 7
+done
+```
+
+Run the degeneracy checks with the same pinned NumPy and GUDHI versions.
+The checker generates 45 clouds, including regular, shuffled, translated,
+and thin grids, integer samples, and cospherical clouds. It compares each
+barcode through H₂ at an infinite cutoff and at two midpoints between
+reference grades. Intervals at the stated roundoff scale are filtered, and
+the comparison checks all other endpoints, multiplicities and infinite
+deaths against GUDHI in exact mode. The results include each input hash.
+
+```sh
+python "$B/check_alpha.py" "$OUT/alpha-validation"
+GRID="$OUT/alpha-validation/grid5.pts"
+julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+    alpha alpha "$GRID" unused "$OUT/alpha-grid-julia.tsv" 125 2 inf 7
+for peer in gudhi-alpha gudhi-alpha-exact; do
+    python "$B/peers.py" alpha "$peer" "$GRID" "$OUT/alpha-grid-$peer.tsv" 125 2 inf 1 7
+done
+```
+
 ## Julia sweeps
 
 These commands compare a serial pairwise nerve with point memberships, sweep

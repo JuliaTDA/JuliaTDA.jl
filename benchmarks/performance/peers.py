@@ -117,9 +117,29 @@ def main():
         package, operation = rips_operation(args, data)
         print("version", package, version(package), sep="\t")
         measure(operation, rips_bars, args.repeats, args.output)
+    elif args.workload == "alpha":
+        import gudhi
+
+        points = np.loadtxt(args.data, dtype=np.float64, max_rows=args.n)
+        if len(points) != args.n:
+            raise ValueError("requested more points than the fixture contains")
+        precision = "exact" if args.method == "gudhi-alpha-exact" else "safe"
+
+        def alpha():
+            tree = gudhi.AlphaComplex(points=points, precision=precision).create_simplex_tree(
+                max_alpha_square=(args.threshold / 2) ** 2, output_squared_values=False,
+            )
+            tree.compute_persistence(homology_coeff_field=2,
+                                     persistence_dim_max=tree.dimension() <= args.dim)
+            return [2 * tree.persistence_intervals_in_dimension(d) for d in range(args.dim + 1)]
+
+        print("version", "gudhi", version("gudhi"), sep="\t")
+        print("option", "precision", precision, sep="\t")
+        measure(alpha, rips_bars, args.repeats, args.output)
     else:
         shape = (args.n,) * (2 if args.workload == "image" else 3)
-        grid = np.fromfile(args.data, np.float64).reshape(shape, order="F")
+        dtype = np.uint8 if args.workload == "volume-byte" else np.float64
+        grid = np.fromfile(args.data, dtype).reshape(shape, order="F")
         if args.method == "flash-cubical":
             import flash_cubical
 

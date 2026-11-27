@@ -27,6 +27,7 @@ CASES = {
     "o3": ("rips", "o3_1024.pts", 1024, 3, 1.8),
     "lena": ("image", "lena1024.dipha", 256, 1, float("inf")),
     "volume": ("volume", "", 32, 2, float("inf")),
+    "fractal": ("rips", "fract-r.dist", 512, 2, 0.10668999701738358),
 }
 SWEEP = {
     "torus": [(2500, 0.10), (2500, 0.20), (5000, 0.10)],
@@ -164,6 +165,9 @@ def methods(workload, name, many_threads, sweep, extended, native, flash):
                 ("parallel", many_threads), ("giotto", 1), ("giotto-collapse", many_threads)]
         if not sweep:
             arms += [("stages", 1), ("parallel-stages", many_threads), ("giotto-collapse", 1)]
+        if extended:
+            arms += [("backward-collapse", 1), ("iterated-collapse", 1),
+                     ("parallel-iterated-collapse", many_threads)]
     if extended:
         arms += [("ripser-py", 1), ("gudhi-collapse", 1), ("perseus", 1),
                  ("perseus", many_threads)]
@@ -190,7 +194,7 @@ def main():
     args = parser.parse_args()
     if min(args.threads, args.repeats) < 1:
         parser.error("threads and repeats must be positive")
-    workloads = args.workload or CASES
+    workloads = args.workload or [name for name in CASES if name != "fractal"]
     selected_methods = set(args.method or ())
     available_methods = {
         method for name in workloads
@@ -227,8 +231,14 @@ def main():
                 destination.mkdir(exist_ok=True)
                 input_file = DATA / filename
                 shared = destination / "input.bin"
-                subprocess.run([*julia, HERE / "bench.jl", "prepare", workload, input_file, shared,
-                                str(n)], env=env, check=True)
+                if name == "fractal":
+                    distances = np.loadtxt(input_file, dtype=np.float32)
+                    if distances.shape != (n, n):
+                        raise ValueError(f"unexpected shape for {input_file}: {distances.shape}")
+                    distances.tofile(shared)
+                else:
+                    subprocess.run([*julia, HERE / "bench.jl", "prepare", workload, input_file, shared,
+                                    str(n)], env=env, check=True)
                 with shared.open("rb") as data:
                     input_hash = hashlib.file_digest(data, "sha256").hexdigest()
                 reference = None

@@ -2,9 +2,11 @@
 
 The first competitive target is exact Vietoris–Rips barcodes over F₂ on sparse Euclidean clouds and on dense inputs through H₂ and H₃. The 16 items in the performance checklist are complete.
 
+[November optimization summary and prototype benchmark archive](docs/maintenance/2026-11-27-performance-notes.md)
+
 ## Cross-framework audit · 26 November 2026
 
-The working-tree TDARipserer leads the indexed torus comparison and is close to Perseus on Klein. The largest measured gaps are 3D cubical persistence and the O(3) Rips filtration. The table uses one thread and medians of five warmed computations on an i9-13980HX with Julia 1.12.5. It includes construction from the stated in-memory input. [Runner and pinned peer versions](benchmarks/performance/README.md) · [Raw measurements, source changes, and prototype scripts](docs/maintenance/2026-11-26-cross-framework-evidence.zip)
+The initial audit put TDARipserer ahead on the indexed torus and close to Perseus on Klein. The follow-ups below measure changes to Rips edge collapse and cubical persistence. The table uses one thread and medians of five warmed computations on an i9-13980HX with Julia 1.12.5. It includes construction from the stated in-memory input. [Runner and pinned peer versions](benchmarks/performance/README.md) · [Raw measurements, source changes, and prototype scripts](docs/maintenance/2026-11-26-cross-framework-evidence.zip)
 
 | Workload | JuliaTDA | Peers on the same input |
 |---|---:|---|
@@ -17,13 +19,1474 @@ The working-tree TDARipserer leads the indexed torus comparison and is close to 
 
 The exact comparisons check complete interval multisets, including essential intervals and multiplicity. The torus uses a Float64 radius search, with endpoints compared at Float32 precision. For alpha, GUDHI's radii were converted to diameters and the maximum absolute endpoint difference was 6.3 × 10⁻¹⁵ at 2,000 points. Julia and the indicated CubicalRipser arm return simplex or cell locations. C++ Ripser includes native text formatting. The eight-thread giotto-ph collapse arm changed two H₁ intervals and added an essential H₂ interval in one of six O(3) calls. That arm is excluded from the table. The timings describe a working-tree snapshot on one machine. Cold-call times and whole-process RSS, including the runtime and JIT, are in the evidence.
 
+### Vietoris–Rips follow-up
+
+The optional backward backend shifts or deletes edges in descending filtration
+order and processes connected components independently. Three passes on O(3)
+retained 7,741 edges compared with 12,457 after one pass. The two-thread
+cohomology path uses the two connected components and maps birth, death, and
+representative simplices back to the input vertex IDs. [Swap, Shift and Trim](https://arxiv.org/abs/2203.07022)
+
+All arms used the same Float32 distances, cutoff and F₂ field. All full interval
+multisets matched. Julia also returned birth and death simplex locations.
+Times are medians of five warmed calls on the same i9-13980HX, with one or two
+physical cores as indicated. [Raw timings and input hashes](docs/maintenance/2026-11-26-rips-results.jsonl) · [Run commands](benchmarks/performance/README.md#rips-edge-collapse-follow-up)
+
+| Workload | Packed, 1 thread | Backward, 1 pass, 1 thread | Backward, 3 passes, 1 thread | Backward, 3 passes, 2 threads | Perseus, 1 / 2 threads |
+|---|---:|---:|---:|---:|---:|
+| Klein, 500 points, cutoff 1.5, H₀–H₂ | 6.65 ms | 12.72 ms | 13.62 ms | 13.17 ms | **6.53 / 6.64 ms** |
+| O(3), 1,024 points, cutoff 1.8, H₀–H₃ | 103.63 ms | 77.81 ms | 47.29 ms | 37.22 ms | **32.67 / 33.51 ms** |
+| Fractal, 512 points, enclosing radius, H₀–H₂ | 5,820.98 ms | 1,803.65 ms | 1,127.87 ms | 1,191.40 ms | **654.75 / 650.71 ms** |
+
+The three-pass backend was 2.78× faster than the packed path on O(3) at two
+threads and 5.16× faster on Fractal at one thread. Perseus remains 1.11×
+faster at the same thread count on O(3), and 1.72× faster at one thread on
+Fractal. Packed collapse remains the fastest Julia arm on Klein.
+
+#### Packed terminal reduction and direct grade jumps
+
+The backward collapser now jumps to the first grade at which its current
+dominator fails. Dense-enough sparse graphs reuse packed cofacet enumeration
+and implicit apparent pairs in the terminal F₂ dimension. The earlier
+dimensions use the original sparse filtration and the result retains its
+simplex locations.
+
+| Workload | Threads | Previous Julia | Optimized Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| Fractal, three backward passes | 1 | 1,214.04 ms | **516.75 ms** | 715.42 ms |
+| O(3), three backward passes | 2 | 35.82 ms | 35.85 ms | **34.94 ms** |
+| Klein, packed collapse | 1 | 6.56 ms | **6.37 ms** | 6.44 ms |
+
+These are medians of seven warmed calls per arm on the same inputs as the
+first Rips follow-up. The full interval multisets matched on every call.
+Fractal used 81% fewer Julia-managed allocation bytes per timed call and
+finished in 28% less time than Perseus. [Raw timings and input hashes](docs/maintenance/2026-11-26-rips-results.jsonl)
+
+#### Reused ranks across backward passes
+
+The backward collapser keeps its component ranks and neighborhoods between
+passes, assembles the sparse output once, and sorts large Float32 edge lists
+with packed grade and simplex keys. The previous Julia arm uses the same
+working tree before these two changes.
+
+| Workload | Cores | Previous Julia | Optimized Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| O(3), 1,024 points, H₀–H₃ | 1 | 37.11 ms | 35.02 ms | **30.96 ms** |
+| O(3), 1,024 points, H₀–H₃ | 2 | 36.05 ms | **32.81 ms** | 33.52 ms |
+| O(3), held-out 2,048 points, H₀–H₃ | 1 | 222.33 ms | 214.43 ms | **130.38 ms** |
+| O(3), held-out 2,048 points, H₀–H₃ | 2 | 151.10 ms | 138.40 ms | **73.20 ms** |
+| Sphere, held-out 900 points, H₀–H₃ | 1 | 21.89 ms | 18.34 ms | **12.77 ms** |
+| Fractal, 512 points, H₀–H₂ | 1 | 480.47 ms | **479.17 ms** | 712.59 ms |
+
+The table reports nine warmed calls per arm from the same in-memory Float32
+distances, over F₂. Every barcode matched, including essential intervals and
+multiplicity. Previous and optimized Julia also produced identical collapsed
+graphs and birth and death simplex locations. The two-core O(3) 1,024 call
+allocated 34% fewer Julia-managed bytes. Its first timed call rose from 3.77 s
+to 4.23 s, including compilation. The Klein packed control took 5.88 ms
+against 6.38 ms for Perseus on one core.
+
+The two-core 2,048-point row uses a repeat on CPU IDs 8 and 14, on separate
+physical cores. On CPU IDs 10 and 12 the two Julia medians were 218.24 and 227.49 ms,
+with wider sample variation. On CPUs 8 and 14, explicitly increasing the
+collapse limit from three to six reduced the final graph from 22,708 to 15,683
+edges and brought the optimized median to 109.01 ms. The six-pass profile puts
+about 75 ms in collapse and 27 ms in the subsequent persistence computation.
+The pass sweep supports tuning by the work left in the graph before selecting
+a default limit. [Raw timings, RSS, and hashes](docs/maintenance/2026-11-26-rips-results.jsonl#L90) · [Held-out fixture recipes](benchmarks/performance/README.md#rips-edge-collapse-follow-up)
+
+#### Packed neighborhoods at the current grade
+
+The backward sweep maintains a packed copy of the graph at the starting grade
+of the edge being processed. A bitset subset test finds its initial dominator.
+If one exists, the sweep reads ranks for neighbors that join later and resumes
+the existing shift algorithm at the first grade that invalidates the witness.
+The sweep removes a shifted or deleted edge from the active grade immediately,
+including when the next edge starts at the same grade.
+
+| Workload | Cores | Pass limit | Previous Julia | Optimized Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|---:|
+| O(3), 1,024 points, H₀–H₃ | 1 | 3 | 37.23 ms | **31.82 ms** | 32.45 ms |
+| O(3), 1,024 points, H₀–H₃ | 2 | 3 | 31.34 ms | **30.28 ms** | 33.04 ms |
+| O(3), 2,048 points, H₀–H₃ | 1 | 6 | 173.67 ms | 153.49 ms | **131.19 ms** |
+| O(3), 2,048 points, H₀–H₃ | 2 | 6 | 102.76 ms | 96.20 ms | **67.31 ms** |
+| Sphere, 900 points, H₀–H₃ | 1 | 3 | 19.26 ms | **11.78 ms** | 13.28 ms |
+| Fractal, 512 points, H₀–H₂ | 1 | 3 | 472.66 ms | **358.35 ms** | 695.40 ms |
+
+Each row uses nine warmed calls pinned to CPU ID 8 or IDs 8 and 14, on
+separate physical cores. All barcode multisets matched, including essential
+intervals and multiplicities. The two Julia versions gave identical weighted
+collapsed graphs and simplex locations on all four inputs. A separate sweep
+matched every collapsed graph across 378 seeded inputs with dense and sparse
+storage and six pass limits per input.
+
+The packed active graph adds about 256 KiB of Julia-managed allocations per
+O(3) 2,048 call. With the input filtration already constructed, its first
+pass fell from 45.26 to 40.46 ms and six passes fell from 68.94 to 54.89 ms.
+Computing persistence on the six-pass output took another 22.45 ms.
+
+In an independent collapse-only sweep of 23 seeded graphs, 20 medians
+decreased. The 256-vertex graph with target mean degree 192 went from 29.36
+to 7.09 ms. The 96-vertex graph with target mean degree four went from 44 to
+49 μs. [Raw timings, RSS, and hashes](docs/maintenance/2026-11-26-rips-results.jsonl#L112) · [Benchmark commands](benchmarks/performance/README.md#rips-edge-collapse-follow-up)
+
+#### Dense distance matrices and held-out Dragon
+
+Validation of dense Float32 and Float64 matrices now visits both halves of
+each symmetric tile while they fit in cache. In the O(3) 2,048 stage probe,
+validation fell from 17.47 to 3.70 ms. Column-order scanning brought edge
+collection from 13.64 to 5.62 ms in its isolated comparison. Direct
+construction of a collapsed filtration reads the caller's dense matrix and
+returns its own sparse graph, saving 16 MiB of managed allocations per O(3)
+2,048 call.
+
+| Workload | Cores | Pass limit | Previous Julia | Optimized Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|---:|
+| O(3), 2,048 points, H₀–H₃ | 1 | 6 | 150.98 ms | **127.62 ms** | 146.37 ms |
+| O(3), 2,048 points, H₀–H₃ | 2 | 6 | 146.63 ms | 124.28 ms | **71.19 ms** |
+| Dragon, 2,000 points, H₀–H₂ | 1 | 3 | 46.33 ms | **37.55 ms** | 52.41 ms |
+| Dragon, 2,000 points, H₀–H₂ | 2 | 3 | 53.26 ms | **40.68 ms** | 50.31 ms |
+| O(3), 1,024 points, H₀–H₃ | 2 | 3 | 28.28 ms | **27.16 ms** | 34.09 ms |
+| Sphere, 900 points, H₀–H₃ | 1 | 3 | 11.43 ms | **9.39 ms** | 12.87 ms |
+| Fractal, 512 points, H₀–H₂ | 1 | 3 | 367.68 ms | 367.75 ms | 710.86 ms |
+| Klein, 500 points, H₀–H₂, packed | 1 | 1 | 6.30 ms | 6.43 ms | 6.90 ms |
+
+The medians use nine warmed calls on CPU ID 8 or IDs 8 and 14. All barcode
+multisets matched. The two Julia versions gave identical weighted collapsed
+graphs and simplex locations on the six fixtures. The validation sweep
+matched 1,200 acceptance or error outcomes and 288 collapsed graphs, including
+negative grades, nonfinite entries, and sizes around tile boundaries.
+
+In a separate one-core Dragon comparison on CPU ID 10, Julia took 33.68 ms,
+Perseus 50.18 ms, giotto-ph collapse 185.98 ms, GUDHI collapse 220.92 ms,
+C++ Ripser 680.51 ms, and Ripser.py 1,114.36 ms. All used the same matrix at
+cutoff 0.024 and returned the same 2,619 intervals over F₂. The C++ Ripser
+timer includes native text formatting. [Raw timings, RSS, and hashes](docs/maintenance/2026-11-26-rips-results.jsonl#L148) · [Fixture and commands](benchmarks/performance/README.md#rips-edge-collapse-follow-up)
+
+Two-core O(3) 2,048 samples remained variable. A separate interleaved series
+on CPU IDs 10 and 12 gave medians of 150.27 ms before the changes, 129.15 ms
+afterward, and 78.29 ms for Perseus. The diagnostic recorded no garbage
+collection inside the timed calls in a forced-GC series. In a separate series
+of consecutive Julia calls with automatic GC on IDs 8 and 14, the median fell
+from 116.26 to 80.65 ms. [Samples](docs/maintenance/2026-11-26-rips-results.jsonl#L168)
+
+#### Vectorized component collapse
+
+The two O(3) 2,048 components each contained 1,024 vertices. Their median
+collapse times were 37.74 and 36.64 ms. Assembling and partitioning the global
+collapsed graph took about 1 ms in the stage probe. The backward sweep now
+uses a SIMD reduction for its initial neighborhood subset check. Later
+sweeps sort 64-bit keys containing the grade, reverse simplex order, and
+original edge slot when the three quantities fit.
+
+In a same-process probe with 24 runs per variant, the component work for
+O(3) 2,048 fell from 33.57 to 26.12 ms. The version with just the vectorized
+subset check took 29.79 ms. The combination reduced the measured component
+time from 18.66 to 16.79 ms on Dragon, 118.58 to 99.45 ms on Fractal, and
+4.55 to 4.38 ms on the sphere. Each timed call returned the same weighted
+graph. The two Julia versions also returned the same simplex locations on
+five end-to-end fixtures and matched all 2,268 graphs in the seeded parity
+sweep.
+
+End-to-end, the two-core O(3) 2,048 median fell from 129.97 to 115.17 ms in
+the same nine-call harness. Perseus took 72.22 ms in that series. One-core
+Fractal fell from 383.58 to 332.96 ms, compared with Perseus at 696.30 ms.
+The 1,024-point O(3) control measured 26.31 ms before and 26.68 ms afterward.
+[Raw timings and parity checks](docs/maintenance/2026-11-26-rips-results.jsonl#L174)
+
+#### Counterbalanced runs at 4,096 and 8,192 points
+
+The larger distance matrices use seed 20261127, with cutoffs of 1.8 on O(3)
+and 0.4 on the sphere. Every arm computes H₀–H₃ over F₂ on the same Float32
+distances and uses CPU IDs 10 and 12, which are separate physical cores.
+Each of the six orderings runs once, with three timed calls per arm and
+ordering. The range in parentheses is the interquartile range.
+
+| Workload | Previous Julia median | Optimized Julia median (IQR) | Perseus 6.1.0 median (IQR) | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|
+| O(3), 4,096 points | 360.1 ms | **320.1 ms** (298.3–332.4) | 418.9 ms (393.1–429.4) | 0.696–0.814 |
+| O(3), 8,192 points | 1.732 s | **1.620 s** (1.602–1.650) | 2.009 s (1.979–2.014) | 0.798–0.832 |
+| Sphere, 4,096 points | 156.2 ms | **143.2 ms** (141.9–143.8) | 213.3 ms (211.7–217.5) | 0.647–0.676 |
+
+The optimized Julia median was lower than both comparison arms in every
+block on all three fixtures. The 8,192-point Julia times ranged from 1.562 to
+1.750 s, and Perseus ranged from 1.956 to 2.179 s. Peak whole-process RSS at
+that size reached 1.54 GiB for the optimized Julia arm and 1.12 GiB for
+Perseus. All interval multisets matched, including the 14,651 intervals on
+the largest matrix.
+[Raw samples and intervals](docs/maintenance/2026-11-26-rips-results.jsonl#L192) · [Reproduction commands](benchmarks/performance/README.md#larger-rips-fixtures-and-timing-dispersion)
+
+#### Sparse cofacet enumeration
+
+Each search advances one scalar cursor to the next candidate before updating
+the tuple of cursors. Restricted enumeration stops as soon as the common
+row would be at or below the largest vertex of the simplex. The same loop
+handles a sparse coboundary with a single initial column.
+
+| Collapsed input | Cores | Previous reduction | Optimized reduction |
+|---|---:|---:|---:|
+| O(3), 2,048 points, H₀–H₃ | 2 | 30.10 ms | 27.69 ms |
+| O(3), 8,192 points, H₀–H₃ | 2 | 337.28 ms | 280.47 ms |
+| Sphere, 4,096 points, H₀–H₃ | 2 | 9.08 ms | 8.13 ms |
+| Fractal, 512 points, H₀–H₂ | 1 | 234.71 ms | 236.75 ms |
+
+These medians time reduction of existing collapsed graphs. The trials
+alternate versions in one Julia process. Each version produced the same
+intervals and simplex locations. A dense-filtration oracle also matched
+103,866 sparse cofacet enumerations in order, grade, and orientation,
+including unrestricted and restricted enumeration and partially stored
+diagonals. [Stage timings and parity checks](docs/maintenance/2026-11-26-rips-results.jsonl#L249)
+
+| End-to-end input | Previous Julia | Optimized Julia | Perseus 6.1.0 | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|
+| O(3), 2,048 points | 71.35 ms | 73.41 ms | 78.58 ms | 0.815–1.056 |
+| O(3), 8,192 points | 1.878 s | 1.843 s | 2.265 s | 0.798–0.821 |
+| Sphere, 4,096 points | 162.41 ms | 161.42 ms | 239.19 ms | 0.662–0.691 |
+
+Every configuration used 18 timed calls and two separate physical cores.
+The O(3) 2,048 rerun used CPU IDs 2 and 14. The two larger reruns used IDs
+10 and 12. Complete barcodes matched in every block. The paired intervals
+for optimized Julia versus previous Julia include 1 on all three inputs.
+The large cases retained a lead over Perseus, and the O(3) 2,048 comparison
+was inconclusive at this sample size.
+[End-to-end samples](docs/maintenance/2026-11-26-rips-results.jsonl#L277)
+
+#### Packed endpoint keys for large backward components
+
+Each later-pass key stores a 32-bit grade rank and two 16-bit endpoint IDs.
+The endpoints identify the edge and encode its reverse simplex order at a
+tied grade. Each O(3) 8,192 component has 4,096 vertices and more than one
+million starting edges. The old format needed 65 bits at that size and used
+comparison sorting.
+
+Packed storage begins after the first pass detects a change. Later sweeps
+emit surviving edges and their updated ranks into a reusable second buffer.
+The two buffers alternate between supplying the current order and collecting
+the survivors. This keeps the component state compact across passes.
+
+| Input | Previous component work | Optimized component work |
+|---|---:|---:|
+| O(3), 8,192 points | 1,407.10 ms | 1,235.05 ms |
+| O(3), 4,096 points | 251.54 ms | 217.64 ms |
+| O(3), 2,048 points | 34.89 ms | 32.58 ms |
+| Sphere, 4,096 points | 105.26 ms | 103.87 ms |
+| Fractal, 512 points | 121.80 ms | 120.23 ms |
+
+Each row alternates implementations in one Julia process and checks the
+weighted graph after each call. On O(3) 8,192, component allocations fell
+by 13.6 MiB. On the unchanged 1,024-vertex bipartite control, gathering
+keys during the first pass took 12.05 ms and allocated 10.54 MiB. Deferring
+that work gave 10.76 ms and 5.28 MiB, near the previous 10.66 ms and
+5.28 MiB. [Paired samples and graph validation](docs/maintenance/2026-11-26-rips-results.jsonl#L334)
+
+The same-process end-to-end comparison alternated the two Julia versions
+on 10 pairs of O(3) 8,192 calls. The median fell from 2.041 to 1.891 s, and
+the paired optimized-to-previous ratio had a 95% bootstrap interval of
+0.850–0.993. All 14,651 intervals and their simplex locations matched.
+
+| End-to-end input | Previous Julia | Optimized Julia | Perseus 6.1.0 | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|
+| O(3), 8,192 points | 1.764 s | 1.760 s | 2.238 s | 0.746–0.861 |
+| O(3), 4,096 points | 328.2 ms | 323.5 ms | 423.9 ms | 0.734–0.821 |
+| Sphere, 4,096 points | 142.5 ms | 143.9 ms | 212.3 ms | 0.660–0.682 |
+
+The separate-process comparison used the same six-order, 18-call protocol
+on CPU IDs 10 and 12. The paired confidence intervals for optimized Julia
+versus previous Julia include 1 on all three inputs. Optimized Julia had
+the lower median than Perseus in every block. All full barcodes matched.
+The weighted graph and simplex locations matched the previous Julia version
+on five fixtures, and the seeded graph-parity sweep passed all 2,268 cases.
+[End-to-end samples](docs/maintenance/2026-11-26-rips-results.jsonl#L369)
+
+#### Direct CSC assembly after backward collapse
+
+Each component writes its surviving edges from the neighborhood bitsets
+into sorted sparse columns. The global assembly maps the local row IDs
+back to the original vertices in column order. Relabeled endpoints use one
+`UInt32` per edge when the component has at least 256 edges and both IDs
+fit in 16 bits. On O(3) with 8,192 points, 92,856 of 2,122,548 input edges
+survived. In seven instrumented runs per version, the first component's
+median output time went from 7.34 to 2.14 ms, and global assembly went
+from 12.46 to 0.30 ms.
+
+Ten pairs of end-to-end calls interleaved within one Julia process measured
+medians of 1.989 s before the change and 1.931 s after it. The paired 95%
+bootstrap interval for the optimized-to-previous ratio was 0.947–1.024.
+Julia-managed allocation fell by 53.9 MiB per call. The CSC arrays matched
+on all 2,268 generated graph and pass-limit combinations. The weighted
+graph and simplex locations matched on five additional fixtures.
+[Instrumented stages, paired timings, and exact checks](docs/maintenance/2026-11-26-rips-results.jsonl#L426)
+
+| End-to-end input | Previous Julia | Optimized Julia | Perseus 6.1.0 | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|
+| O(3), 8,192 points | 1.694 s | 1.672 s | 2.265 s | 0.729–0.815 |
+| O(3), 4,096 points | 316.7 ms | 305.6 ms | 404.4 ms | 0.726–0.819 |
+| Sphere, 4,096 points | 145.0 ms | 143.1 ms | 214.6 ms | 0.655–0.685 |
+
+Each row uses 18 warmed calls per arm in six counterbalanced blocks on
+CPU IDs 10 and 12. Every barcode matched, including essential intervals
+and multiplicity. All three paired intervals between Julia versions
+include 1. Median peak process RSS on O(3) 8,192 was 1.58 GiB for the
+optimized Julia arm and 1.12 GiB for the Perseus arm.
+[End-to-end samples and RSS](docs/maintenance/2026-11-26-rips-results.jsonl#L451)
+
+Sampling eight warm collapse calls on O(3) 8,192 put more snapshots in
+the first backward sweep than in the subsequent sweeps combined. The
+largest call site within those sweeps was the jump to a later grade and
+the search for a new dominator there. That path reads the ranks of common
+neighbors again after finding the grade at which the frontier witness fails.
+Full TDARipserer tests passed on Julia 1.12.5, and the fast backend suite
+passed on Julia 1.10.10.
+
+#### Reused neighbor arrival ranks in backward collapse
+
+Dense backward components cache common-neighbor arrival ranks in a reusable
+buffer. When the starting dominator fails, the next grade admits all tied
+arrivals from the buffer into the frontier intersection. This avoids another
+scan of the endpoint rank columns. Later sweeps also read the starting rank
+directly from the packed edge keys, and unchanged edges keep their rank
+entries in place. The cache is enabled when a component with `n` vertices
+has at least `n * cld(n, 32)` edges.
+
+On O(3) with 8,192 points, the initial variant with an unconditional cache
+cut the collapse median from 1.316 to 1.246 s in the 12-pair pilot.
+In a separate same-process repeat with 24 pairs of
+public API calls, the end-to-end median fell from 1.874 to 1.776 s. The
+paired 95% bootstrap interval for the optimized-to-previous ratio was
+0.916–0.978. The optimized call allocated about 61 KiB more on that input.
+The smaller O(3) same-process interval included 1. A 32-pair repeat on
+the sphere measured a slowdown from 153.7 to 167.2 ms, with a paired
+95% interval of 1.031–1.104. All 2,268 generated graph and pass-limit
+checks matched for both variants. The weighted graphs and simplex locations
+matched on five fixtures with the initial variant, and on the sphere and
+the larger O(3) with the density-gated source.
+[Paired timings, allocations, and exact checks](docs/maintenance/2026-11-26-rips-results.jsonl#L508)
+
+An instrumented six-pass run on O(3) 8,192 counted 35.4 million avoided
+endpoint-rank reads when initializing the shifted edges and 1.13 million
+avoided writes to unchanged rank entries. The sphere avoided 119,000
+endpoint-rank reads under unconditional caching.
+[Instrumented counts](docs/maintenance/2026-11-26-rips-results.jsonl#L527)
+
+| O(3) input | Six passes | Eight passes | Ten passes | Edges at six / ten passes |
+|---|---:|---:|---:|---:|
+| 8,192 points, seed 20261127 | 1.809 s | 1.640 s | 1.631 s | 92,856 / 69,214 |
+| 8,192 points, seed 20261128 | 1.705 s | 1.572 s | 1.523 s | 91,154 / 67,972 |
+| 2,048 points, seed 20261126 | 73.20 ms | 72.65 ms | 71.72 ms | 15,683 / 14,958 |
+
+The trial interleaves limits and times construction followed by persistence
+on two cores. Each limit has eight warm samples on the larger inputs and
+18 on the 2,048-point input. Every barcode matched the six-pass reference.
+The paired ten-to-six-pass 95% intervals were 0.834–0.956 and 0.761–0.986 on
+the larger inputs and 0.823–1.119 on the smaller input. The pass counts
+are explicit settings in the trials. [Phase samples and retained edges](docs/maintenance/2026-11-26-rips-results.jsonl#L528)
+
+| End-to-end input | Previous Julia | Density-gated Julia | Perseus 6.1.0 | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|
+| O(3), 8,192 points, seed 20261128 | 1.678 s, six passes | 1.438 s, ten passes | 2.197 s | 0.620–0.679 |
+| Sphere, 4,096 points | 169.3 ms, three passes | 166.6 ms, three passes | 245.8 ms | 0.643–0.707 |
+
+Each arm has 18 warm samples in six counterbalanced process blocks. The
+O(3) run used CPU IDs 8 and 14, and the sphere used IDs 10 and 12. Exact
+H₀–H₃ barcodes matched across all arms, including essential intervals and
+multiplicity. The paired 95% interval against the previous Julia version
+was 0.843–0.887 for the combined O(3) change in source and pass count.
+Median peak process RSS on that input was 1.51 GiB in optimized Julia and
+1.14 GiB in Perseus. On the sphere, a 36-pair same-process repeat measured
+167.7 ms for both Julia versions, with a paired interval of 0.962–1.045.
+The full TDARipserer suite passed on Julia 1.12.5 and the fast backend suite
+passed on Julia 1.10.10.
+[Density selection and test results](docs/maintenance/2026-11-26-rips-results.jsonl#L628) · [Final peer samples and RSS](docs/maintenance/2026-11-26-rips-results.jsonl#L637) · [Initial peer samples](docs/maintenance/2026-11-26-rips-results.jsonl#L533)
+
+#### Packed edges directly from Float32 distance matrices
+
+Backward collapse sorts a single 64-bit key per eligible edge. The key stores
+the Float32 grade and both endpoints, so the first sweep can read the endpoint
+view directly. For a disconnected graph, the collapser counts each component's
+edges and fills its sorted edge list once. The grouping pass stops as soon as
+the input graph is connected.
+
+On O(3) with 8,192 points and 2,125,354 eligible edges, the paired
+same-process trial measured 1.478 s before the change and 1.341 s after it.
+The median Julia-managed allocation fell from 475 MB to 367 MB in that
+trial. All 12 timed calls per arm reproduced the same barcodes and birth
+and death simplex locations. An independent sweep matched the weighted
+collapsed graph exactly on 576 combinations of input, index type, threshold,
+and pass count. The full TDARipserer suite passed on Julia 1.12.5, and the
+fast backend suite passed on Julia 1.10.10.
+
+| End-to-end input | Calls per arm | Previous Julia | Optimized Julia | Perseus 6.1.0 | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|---:|
+| O(3), 2,048 points | 48 | 74.0 ms | **66.9 ms** | 79.7 ms | 0.798–0.884 |
+| Sphere, 4,096 points | 30 | 169.3 ms | **153.0 ms** | 258.6 ms | 0.544–0.622 |
+| O(3), 8,192 points, two workers and zero interactive threads | 18 | 1.454 s | **1.263 s** | 2.151 s | 0.548–0.602 |
+| O(3), 11,264 points, two E-cores | 12 | 4.481 s | **4.036 s** | 5.661 s | 0.681–0.743 |
+
+Each row uses six counterbalanced process blocks and two physical cores.
+Both Julia versions used the same pass limit for a given matrix. Every
+complete H₀–H₃ barcode over F₂ matched. The largest benchmark matched
+20,198 intervals. Its interquartile ranges were 3.936–4.140 s for optimized
+Julia and 5.565–5.940 s for Perseus. The paired interval for optimized
+versus previous Julia at 2,048 points was 0.853–1.004. Median process
+peak RSS at 11,264 points fell from 2.03 to 1.92 GiB. Perseus used
+1.95 GiB.
+
+The first 8,192-point series on CPU IDs 8 and 14 used Julia 1.12's default
+interactive thread. The optimized median was 1.808 s with an interquartile
+range of 1.416–2.431 s, versus a previous median of 1.518 s. The worker-only
+rerun on CPU IDs 10 and 12 measured an optimized interquartile range of
+1.228–1.305 s. These runs change both affinity and thread-pool configuration.
+The separate stage probe observed slow collapse calls with negligible
+measured garbage collection time.
+[Julia thread-pool defaults](https://docs.julialang.org/en/v1.12-dev/NEWS/#Multi-threading-changes)
+
+The 12,288-point O(3) fixture reaches the Int64 simplex-index overflow check
+through H₃. With `EdgeCollapsedRips{Int128}`, Julia reproduced all 22,037
+intervals from Perseus. In a six-pair same-process trial, extending packed
+ingestion to Int128 reduced the median from 4.264 to 3.822 s and managed
+allocations from 1.93 to 1.37 GB. Each pair returned identical simplex locations.
+
+On the sphere with one core, the medians of five warm calls were 137.1 ms
+for optimized Julia, 237.4 ms for Perseus, 560.4 ms for giotto-ph with edge
+collapse, and 939.7 ms for GUDHI with edge collapse. Every barcode matched.
+Upstream C++ Ripser also reproduced the barcode. Its single recorded
+timing was 105.46 s, including text formatting. The separate Ripser.py
+run was stopped before completion after reaching 13.14 GiB of process RSS.
+
+[Raw samples, hashes, and exact checks](docs/maintenance/2026-11-26-rips-results.jsonl#L675) · [Reproduction commands](benchmarks/performance/README.md#larger-rips-fixtures-and-timing-dispersion)
+
+#### Vectorized scan of later common neighbors
+
+Backward collapse first intersects the endpoint neighborhoods in packed words.
+A vectorized OR detects empty intersections before the rank tests. On O(3)
+with 8,192 points, 2,485,823 initial witnesses led to 8,040,895 later
+neighbor checks. In the ten-pair stage trial, collapse went from 1.083 to
+0.995 s with an identical weighted graph. The 12,288-point prototype
+matched every interval and simplex location in the six-pair end-to-end
+trial. An independent sweep matched 1,536 weighted graphs over dense and
+sparse storage, tied grades, and sizes around 64-bit word boundaries.
+
+| Exact H₀–H₃ over F₂ | Calls per arm | Previous Julia | Current Julia | Perseus 6.1.0 | Paired Julia / Perseus 95% interval |
+|---|---:|---:|---:|---:|---:|
+| Sphere, 4,096 points | 30 | 156.2 ms | **144.4 ms** | 267.0 ms | 0.521–0.565 |
+| O(3), 8,192 points | 18 | 1.461 s | **1.329 s** | 2.407 s | 0.519–0.585 |
+| O(3), 12,288 points, Int128 | 12 | 3.706 s | **3.589 s** | 5.642 s | 0.595–0.678 |
+
+Each case uses six counterbalanced blocks on two physical cores. Julia
+uses two worker threads with zero interactive threads. Every barcode
+matched. The largest input returned 22,037 intervals, including eight
+essential classes. All intervals for the ratio between Julia versions
+include 1 in the fresh-process runs. The full package suite passed on
+Julia 1.12.5 and the fast backend tests passed on 1.10.10.
+[Raw phase samples, peer comparisons, and exact checks](docs/maintenance/2026-11-26-rips-results.jsonl#L796) ·
+[Reproduction commands](benchmarks/performance/README.md#larger-rips-fixtures-and-timing-dispersion)
+
+### Cubical follow-up
+
+TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.
+
+The comparison below uses medians of five warmed calls pinned to one logical CPU on the i9-13980HX. The Julia baseline is TDARipserer at `c95be32`. Each call starts with the same in-memory Float64 vertex array and returns the complete F₂ barcode. The interval multisets matched in all dimensions, including essential classes. TDARipserer and the CubicalRipser arm also returned locations. [Raw timings, revisions, and input recipes](docs/maintenance/2026-11-26-cubical-results.jsonl)
+
+| Workload | Previous Julia | Optimized Julia | FlashCubical | CubicalRipser with locations |
+|---|---:|---:|---:|---:|
+| Lena 256² | 10.94 ms | 5.38 ms | **2.69 ms** | 8.23 ms |
+| Lena 1024² | 235.48 ms | 99.89 ms | **58.68 ms** | 192.80 ms |
+| Quantized volume 64³ | 204.20 ms | 44.48 ms | **42.43 ms** | 67.84 ms |
+| Bonsai 64³ | 1,007.51 ms | 147.73 ms | **59.23 ms** | 145.26 ms |
+| Uniform noise 46³ | 703.53 ms | 83.09 ms | **54.29 ms** | 67.62 ms |
+
+#### Packed cubical pivot keys
+
+On volumes with byte-valued intensities, the H₁ reducer packs each cell's
+grade and reverse ID into a UInt32 key. The heap can compare two keys
+directly, and the cached reduced columns store four bytes per row.
+
+| Workload | Previous Julia | Packed keys | FlashCubical |
+|---|---:|---:|---:|
+| Bonsai 64³ | 130.89 ms | 106.78 ms | **52.03 ms** |
+| Bonsai 128³ | 2,304.59 ms | 1,530.44 ms | **403.95 ms** |
+
+The one-thread comparison uses five warm samples and the same Float64
+vertex arrays. All interval multisets matched, including the 48,222
+intervals at 128³. The H₁ stage at that resolution dropped from
+1,776.38 ms to 1,150.78 ms and still dominates the Julia runtime.
+[Raw timings](docs/maintenance/2026-11-26-cubical-results.jsonl) · [FlashCubical paper](https://arxiv.org/html/2606.04801v1)
+
+#### Projected apparent pairs and bit-tree pivots
+
+The H₁ reducer substitutes apparent pairs whose remaining column is empty or
+has one row over F₂. On Bonsai 128³, a stage probe resolved 3,438,175 of
+3,688,302 apparent pivots this way. A hierarchical bitset cancels repeated
+rows as they are added. The primal and dual forests sort 32-bit cell keys
+when the integer grade span fits in one byte, including signed grades.
+[PHAT bit trees](https://doi.org/10.1016/j.jsc.2016.03.008)
+
+| Workload | Previous Julia | Optimized Julia | FlashCubical |
+|---|---:|---:|---:|
+| Bonsai 128³ | 1,678.56 ms | 741.77 ms | **474.29 ms** |
+| Bonsai 64³ | 123.27 ms | 63.17 ms | **59.38 ms** |
+| Uniform noise 46³ | 88.33 ms | 58.84 ms | **49.31 ms** |
+| Quantized volume 64³ | 44.02 ms | 42.80 ms | **39.17 ms** |
+| Lena 1024² | 98.51 ms | 95.96 ms | **54.84 ms** |
+
+Each row uses matched inputs and medians of five warmed calls pinned to one
+physical core. All barcodes matched. Birth and death locations also matched
+for all 94,245 intervals in the four 3D cases. On Bonsai 128³, the H₁
+stage went from 1,210.52 ms to 443.83 ms and Julia-managed allocation per
+end-to-end call fell by 43%. Probes with low cutoffs show that assembling
+the bit tree can cost more than the heap when few cells enter the filtration.
+[Raw timings, sizes, and process RSS](docs/maintenance/2026-11-26-cubical-results.jsonl)
+
+#### Local lower-star sweeps in 2D
+
+A 256-entry table contracts the local zero pairs for the primal and dual
+forests. A connected lower link can fill a hole but cannot merge older
+primal components or create a hole, so its event needs no global sorting.
+Only 122,293 of 1,048,576 vertices at Lena 1024² enter the sorted event list.
+The grade keys encode normalized 8-bit intensities when they round-trip
+exactly. Arbitrary grades are ordered directly.
+[FlashCubical lower-star tables](https://arxiv.org/html/2606.04801v1)
+
+| Workload | Previous Julia | Optimized Julia | FlashCubical |
+|---|---:|---:|---:|
+| Lena 256² | 5.30 ms | **2.55 ms** | 2.71 ms |
+| Lena 1024² | 105.31 ms | **42.44 ms** | 56.24 ms |
+| Lena 2048² | 277.03 ms | **141.21 ms** | 187.24 ms |
+| Uniform noise 512² | 43.74 ms | 29.49 ms | **21.10 ms** |
+
+Each comparison uses five warmed calls with one thread and identical Float64
+vertex inputs. The 2048² fixture repeats the 1024² values in 2×2 blocks.
+All barcodes matched. The vertex-based tie-break can select different birth
+and death cells at the same grade. The reported locations were checked
+against the input filtration. Managed allocation on Lena 1024² declined
+from 167 MB to 63 MB. [Raw timings and location checks](docs/maintenance/2026-11-26-cubical-results.jsonl)
+
+#### Cached apparent supports in 3D
+
+The middle-dimensional reducer sorts precomputed integer keys and keeps
+the projected two- and three-row supports of apparent pairs in the pivot
+table. Cubemap construction writes complete lines in memory order. On Bonsai
+128³, the H₁ stage fell from 431.90 ms to 321.67 ms. Caching uses about 8.3 MB
+more Julia-managed allocation per end-to-end call on that input.
+
+| Workload | Previous Julia | Optimized Julia | FlashCubical |
+|---|---:|---:|---:|
+| Bonsai 128³ | 728.21 ms | 590.47 ms | **481.68 ms** |
+| Bonsai 64³ | 62.08 ms | **59.58 ms** | 60.71 ms |
+| Uniform noise 46³ | 58.84 ms | 56.75 ms | **49.31 ms** |
+| Quantized volume 64³ | 42.26 ms | 41.27 ms | **39.31 ms** |
+| Lena 2048² | 134.42 ms | **128.38 ms** | 180.01 ms |
+
+Each comparison uses five warmed calls and matched Float64 inputs on one
+physical core. All barcodes matched. Birth and death locations matched
+between Julia versions for all 94,245 intervals across the four volumes.
+Independent cubemap probes checked nonfinite values, signed zeros, and
+singleton axes against the separable builder. [Raw measurements and parity checks](docs/maintenance/2026-11-26-cubical-results.jsonl)
+
+#### Padded dual sweep and scalar sorting
+
+The 2D dual forest stores adjacent squares at fixed strides in a padded
+array. The reverse sweep counts its successful unions. For a disconnected
+lower link with `c` connected components, the change in Euler characteristic
+gives `c − 1` unions across the two sweeps. When the dual sweep accounts for
+all of them, the primal sweep skips that vertex. Perseus uses the same
+counting principle for top-cell filtrations. [Perseus techniques, section 4.7](https://github.com/viditnanda/perseus/blob/main/docs/TECHNIQUES.md)
+
+For continuous images, the event sort packs the high bits of each grade
+with its vertex ID and resolves collisions using the full grade and vertex
+order. Interval construction uses concrete metadata types, and the final
+diagram sort uses scalar persistence values. On uniform noise at 512²,
+the measured H₁ sweep fell from 12.34 ms to 4.26 ms, and the event sort fell
+from 2.68 ms to 1.16 ms. Managed allocation fell from 33.30 MB to 27.85 MB.
+
+| Workload | Previous Julia | Optimized Julia | FlashCubical |
+|---|---:|---:|---:|
+| Uniform noise 512² | 26.00 ms | **15.51 ms** | 20.12 ms |
+| Gaussian noise 1024² | 118.58 ms | **71.59 ms** | 95.58 ms |
+| Lena 256² | 2.66 ms | **2.19 ms** | 2.94 ms |
+| Lena 1024² | 36.80 ms | **30.13 ms** | 59.90 ms |
+| Lena 2048² | 133.39 ms | **108.01 ms** | 182.40 ms |
+
+Each arm used five warmed calls on one core, including filtration
+construction from the same in-memory Float64 vertex values. The complete
+H₀ and H₁ interval multisets matched FlashCubical on every run, and the
+birth and death locations matched between Julia versions for all 491,245 intervals. The
+optimized path also matched generic cohomology on 59,049 exhaustive
+comparisons of small tied and truncated grids. [Raw measurements and parity checks](docs/maintenance/2026-11-26-cubical-results.jsonl) · [Input recipes](benchmarks/performance/README.md)
+
+#### Linear strides and parallel preparation in 3D
+
+The packed dual forest now uses linear strides and `Int32` parents. The
+H₁ builder specializes cofacet assembly by axis and sorts continuous
+grades using integer prefixes with exact collision resolution. On large
+volumes with multiple Julia threads, the H₀ and H₂ forests run together,
+followed by concurrent H₁ row ranking and column assembly. Reduction of
+the assembled matrix runs serially.
+
+| Workload | Previous Julia, 1 core | Optimized Julia, 1 core | Optimized Julia, 2 cores | FlashCubical, 1 core |
+|---|---:|---:|---:|---:|
+| Bonsai 128³ | 581.66 ms | 518.18 ms | **411.64 ms** | 481.60 ms |
+| Uniform noise 46³ | 64.28 ms | **49.90 ms** | — | 59.38 ms |
+| Gaussian noise 64³ | 207.94 ms | **153.19 ms** | — | 170.31 ms |
+| Bonsai 64³ | 60.78 ms | **49.76 ms** | — | 53.21 ms |
+
+Times are medians of five warmed calls on the same in-memory Float64
+vertex values, including cubemap construction. On Bonsai 128³, the
+single-core H₂ sweep fell from 111.05 to 80.90 ms. On Gaussian noise 64³,
+H₁ clearing and reduction fell from 132.70 to 84.63 ms. The standalone
+Bonsai 128³ processes peaked at 1.18 GiB with one Julia thread and
+1.41 GiB with two, including startup and JIT. The FlashCubical process
+in the timing comparison peaked at 0.27 GiB.
+
+Complete barcodes matched FlashCubical in all four cases. Order, endpoints
+and cell locations matched between Julia versions for 414,762 intervals
+across 72 cases, including truncated and rectangular volumes. An
+exhaustive check compared the direct and generic dual forests on 24,576
+tied and truncated small grids. [Raw timings and parity checks](docs/maintenance/2026-11-26-cubical-results.jsonl) · [Reproduction commands](benchmarks/performance/README.md#cubical-optimization-follow-up)
+
+#### Compact ranks and packed primal sweep in 3D
+
+Consecutive cubemap IDs cannot both represent squares, so the H₁ rank
+table uses one slot per pair of IDs. Edge cofacet masks and apparent-square
+directions share a byte array. The packed H₀ forest now uses linear strides
+and `Int32` parent IDs. On Float64 Bonsai 128³, these changes reduced H₁
+allocation from 193.44 MB to 143.70 MB and total Julia allocation from
+425.65 MB to 367.52 MB per warmed call.
+
+| Input | Previous Julia, 1 core | Optimized Julia, 1 core | Optimized Julia, 2 cores | FlashCubical, 1 core |
+|---|---:|---:|---:|---:|
+| Bonsai 128³, Float64 | 520.42 ms | 486.55 ms | **380.73 ms** | 445.43 ms |
+| Uniform noise 46³, Float64 | 50.59 ms | 50.71 ms | — | **49.44 ms** |
+| Gaussian noise 64³, Float64 | 146.89 ms | **150.86 ms** | — | 166.43 ms |
+| Bonsai 64³, Float64 | 54.94 ms | **46.47 ms** | — | 53.88 ms |
+| Bonsai 128³, UInt8 | 374.61 ms | 346.63 ms | **281.44 ms** | 403.31 ms |
+
+Each arm used five warmed calls from in-memory input, including the public
+API's type conversions and cubemap construction. The UInt8 Bonsai volume
+round-trips exactly to the Float64 fixture. Julia uses a byte-valued
+cubemap for this input and FlashCubical converts it to contiguous Float64
+inside `compute`. The standalone one-core Julia process peaked at
+1.13 GiB before the changes and 1.09 GiB after them on the Float64 volume.
+With the same grades in UInt8, the optimized process peaked at 0.82 GiB.
+
+All five input configurations produced the same complete barcodes as
+FlashCubical. Float64 and UInt8 Bonsai also had identical order and cell
+locations for all 48,222 intervals. The broader cross-version comparison
+checked 414,762 intervals with locations across 72 rectangular, tied,
+truncated, and full-volume cases. [Raw timings and memory checks](docs/maintenance/2026-11-26-cubical-results.jsonl) · [Reproduction commands](benchmarks/performance/README.md#cubical-optimization-follow-up)
+
+#### Automatic byte encoding for floating-point volumes
+
+The `ripserer(Cubical, volume; alg=:cubical_union_find)` entry point can
+encode integer grades as bytes after subtracting the minimum grade. The
+encoding preserves the filtration order and exact interval lengths. The
+returned diagrams keep the original grade type, threshold, and cell
+locations. The filtration retains the input array and expands the
+cubemap to its original element type on first access.
+
+| Float64 input | Previous Julia, 1 core | Optimized Julia, 1 core | Optimized Julia, 2 cores | FlashCubical, 1 core |
+|---|---:|---:|---:|---:|
+| Bonsai 128³ | 437.19 ms | 374.30 ms | **328.59 ms** | 411.70 ms |
+| Uniform noise 46³ | 49.03 ms | 48.48 ms | — | **48.12 ms** |
+| Gaussian noise 64³ | 131.45 ms | **137.73 ms** | — | 147.36 ms |
+| Bonsai 64³ | 46.06 ms | **44.15 ms** | — | 54.99 ms |
+
+The medians use five warmed calls on matching in-memory volumes. The timer
+includes detecting and encoding the grades. Julia returned the barcodes
+and interval locations with the cube grades still packed. Bonsai 128³
+allocated 244.60 MB per call, down from 367.52 MB, and the standalone
+one-core process peaked at 0.90 GiB, down from 1.15 GiB. Reading
+`.cubemap` for the first time allocated the 132.65 MB Float64 map.
+
+The complete barcodes matched FlashCubical on all four inputs. The typed
+parity sweep checked 1,135,591 intervals across 964 cases with shifted
+grades, fractional thresholds, and rectangular or singleton axes. It also
+checked that concurrent readers share the expanded array. A filtration
+serialized by the previous version loaded and reproduced its barcode.
+[Raw timings and parity checks](docs/maintenance/2026-11-26-cubical-results.jsonl)
+
+#### Linear forests on continuous 3D volumes
+
+The 3D H₀ and H₂ forests now use linear strides on large Float32 and
+Float64 volumes. The primal forest sorts 32-bit edge IDs. The dual forest
+stores face ordinals and grades separately and orders ties by visitation
+order. Stable comparison sorting preserves the signed-zero order when
+negative zero is present. Byte-valued volumes use the same linear scans
+with their existing packed keys.
+
+On Float64 uniform noise at 128³, H₀ and H₂ allocated 579 MiB less in the
+stage probes. These probes measured the previous and optimized stages on
+CPU IDs 10 and 14, respectively. In ten same-process pairs on CPU IDs 8
+and 14, the two-thread end-to-end median fell from 2.080 to 1.817 s, with
+a paired 95% bootstrap interval of 0.835–0.916. A parity sweep checked
+56,601 intervals and both forest masks across 72 configurations, including
+Float32, fractional thresholds, signed zeros, and singleton axes.
+[Stage probes, paired samples, and parity checks](docs/maintenance/2026-11-26-cubical-results.jsonl#L175)
+
+| Float64 input | Previous Julia | Optimized Julia | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 128³ | 2.578 s | 2.168 s | 2.008 s | 1.021–1.129 |
+| Gaussian noise 96³ | 1.004 s | 0.863 s | 0.757 s | 1.134–1.179 |
+| Bonsai 128³ | 504.9 ms | 505.9 ms | 442.1 ms | 1.114–1.177 |
+
+Each row uses 18 measured calls per implementation in six counterbalanced
+blocks on one physical core. Complete F₂ barcodes matched in H₀–H₂, including
+multiplicity and essential intervals. Both Julia arms also produced identical
+birth and death cell locations. Median Julia-managed allocation on uniform
+128³ fell from 1,498 to 919 MiB per call. Median peak process RSS was 1.48 GiB
+before and 1.33 GiB afterward, compared with 0.37 GiB in FlashCubical. Residual
+H₁ reduction took 861 ms in the optimized stage probe. The full TDARipserer
+suite passed on Julia 1.12.5, and the fast backend suite passed on 1.10.10.
+[End-to-end samples, memory, and pinned FlashCubical revision](docs/maintenance/2026-11-26-cubical-results.jsonl#L190)
+
+#### Compact reduction tails and larger pivot trees
+
+The H₁ bit tree stores an empty or singleton reduced tail in the pivot
+entry itself. Longer tails use the shared row vector and offsets. On
+uniform 128³, 548,039 of 1,544,533 cached-column applications had empty or
+singleton tails.
+In 18 same-process pairs starting from completed forests, the H₁ median
+fell from 1.549 to 1.459 s and allocated 42.2 MiB less. The paired 95%
+interval for the optimized-to-previous ratio was 0.927–0.981. The 46³
+control had a paired interval of 0.951–1.059.
+[Instrumentation and paired H₁ timings](docs/maintenance/2026-11-26-cubical-results.jsonl#L247)
+
+Twenty same-process calls per version on uniform 128³ measured 2.193 s
+before and 2.138 s after the cache change, with a paired 95% interval of
+0.937–0.990. The separate-process comparison had a wider interval of
+0.967–1.217. The end-to-end allocation medians were 918.8 and 876.6 MiB
+per call, respectively. [Paired API calls and separate-process samples](docs/maintenance/2026-11-26-cubical-results.jsonl#L269)
+
+The tree dispatch now tests the number of squares against its rank capacity.
+The full cubemap positions have a separate `Int32` bound. The uniform 144³
+case has 23,639,903 cubemap cells and 8,833,968 squares. In eight same-process
+pairs, the tree reduced the end-to-end median from 7.772 s with the heap to
+3.423 s and preserved all 1,089,218 interval locations. With a grade cutoff
+of 0.35, the medians were 1.639 and 1.357 s, with 440,145 matching intervals
+and locations. [Larger-volume paired samples](docs/maintenance/2026-11-26-cubical-results.jsonl#L264)
+
+| Float64 input | Previous Julia | Optimized Julia | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 128³ | 2.484 s | 2.762 s | 2.233 s | 1.077–1.402 |
+| Gaussian noise 96³ | 1.027 s | 0.933 s | 0.868 s | 0.975–1.140 |
+| Bonsai 128³ | 617.0 ms | 588.3 ms | 535.5 ms | 0.859–1.201 |
+| Uniform noise 144³ | 6.825 s | 3.212 s | 2.736 s | 1.0005–1.2036 |
+
+The first three rows isolate the tail storage change, with 18 measured
+calls per implementation. The 144³ row isolates the tree dispatch change,
+with 12 measured calls per implementation. Each row uses six counterbalanced
+blocks on one physical core. Every complete barcode matched, and the two
+Julia arms returned identical birth and death locations. At 144³, median
+peak process RSS went from 1.75 to 1.54 GiB, compared with 0.51 GiB in
+FlashCubical. The paired optimized-to-previous interval was 0.385–0.472.
+
+The H₁ tree matched the heap on 27,695 intervals across 54 generated
+configurations with thin shapes, several thresholds, and signed zeros.
+The full suite passed on Julia 1.12.5 and the fast backend suite passed
+on Julia 1.10.10 for the installed source.
+[Complete benchmarks and test evidence](docs/maintenance/2026-11-26-cubical-results.jsonl#L266)
+
+#### Exact grade ranks for large continuous volumes
+
+The implicit F₂ cubical backend can sort the vertex grades once and retain
+their order as `UInt32` ranks. The forests sort packed grade and cell keys,
+and H₁ counts square rows by rank. Persistence cutoffs and returned endpoints
+use the original scalar values. The returned filtration retains its original
+type and reconstructs the full cubemap on first access. Volumes with negative
+zero use ordinary grades to preserve the dual forest's signed-zero order.
+
+On Float64 uniform 144³, the retained cubemap and grade table total 113 MiB,
+compared with 180 MiB for the expanded cubemap. A separate process that skips
+the full comparison buffers reached 1.40 GiB peak RSS, down from 1.69 GiB.
+Managed allocation per timed call fell by about 210 MiB. On Float32 Gaussian
+96³, the retained representation adds 3.4 MiB for the grade table, while
+peak process RSS in the same measurement fell from 1.03 to 0.91 GiB.
+[Retained sizes and process RSS](docs/maintenance/2026-11-26-cubical-results.jsonl#L357)
+
+The parity sweep checked 2,098,248 intervals across 24 configurations,
+including fractional cutoffs, extreme finite endpoints, repeated grades,
+and a negative-zero threshold. Interval order, grades, and cell locations
+matched. The expanded and byte-backed serialized filtrations from the
+previous source loaded successfully. The ranked filtration also round-tripped
+with lazy expansion. [Profiles, parity, and serialization](docs/maintenance/2026-11-26-cubical-results.jsonl#L346)
+
+| Float64 input | Previous Julia | Ranked Julia | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 144³ | 3.137 s | 2.725 s | 2.939 s | 0.836–0.949 |
+| Uniform noise 128³ | 2.274 s | 1.920 s | 1.999 s | 0.880–0.988 |
+| Gaussian noise 96³ | 896.4 ms | 728.5 ms | 763.3 ms | 0.918–0.968 |
+| Bonsai 128³, byte path | 509.9 ms | 518.2 ms | 448.9 ms | 1.128–1.233 |
+
+Each comparison runs on one physical core in six counterbalanced blocks.
+There were 12 timed calls per implementation on 144³ and 18 on the other
+volumes. All H₀–H₂ interval multisets matched, and the two Julia arms also
+matched the returned order and simplex locations. The 144³ benchmark with
+full verification buffers recorded median peak RSS of 1.51 GiB before,
+1.41 GiB afterward, and 0.51 GiB for FlashCubical. The Bonsai comparison
+uses the byte path, with equal Julia-managed allocation and a paired
+Julia-to-previous interval of 0.995–1.090. The full suite passed on Julia
+1.12.5 and the fast backend suite passed on 1.10.10.
+[End-to-end samples, memory, and pinned versions](docs/maintenance/2026-11-26-cubical-results.jsonl#L362)
+
+#### Compact projected rows for packed 3D grades
+
+The H₁ reducer enumerates surviving edges in linear cell order and counts
+columns into grade buckets, preserving the cell order within ties. It
+assigns pivot slots only to square rows that remain after substituting
+apparent pairs with empty or singleton supports.
+
+On Bonsai 128³, the pivot tree went from 4,145,153 to 706,978 indexed
+rows. In 18 paired H₁ calls on one core, the median fell from 227.6 to
+206.1 ms and managed allocation fell by 14.2 MiB. The 95% paired
+bootstrap interval for the new-to-previous ratio was 0.887–0.921.
+These calls reused the forests and ran garbage collection before timing.
+[Stage timings and row counts](docs/maintenance/2026-11-26-cubical-results.jsonl#L438)
+
+| Float64 input | Previous Julia | Compact Julia | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Bonsai 128³ | 531 ms | 527 ms | 472 ms | 1.076–1.147 |
+| Uniform noise 128³, 256 grades | 1.550 s | 1.442 s | 1.801 s | 0.689–0.848 |
+| Uniform noise 128³, continuous control | 1.732 s | 1.793 s | 1.956 s | 0.886–0.952 |
+
+Each row uses six counterbalanced blocks and 18 measured calls per
+implementation. The paired intervals for the comparison between Julia
+versions include 1 on all three volumes. On Bonsai, peak process RSS
+was 958 MiB before, 914 MiB afterward, and 279 MiB for FlashCubical.
+Julia-managed allocation fell from 220 to 206 MiB per call. All H₀–H₂
+interval multisets matched, and the Julia arms also matched interval
+order and cell locations. The full suite passed on Julia 1.12.5 and the
+fast backend suite passed on 1.10.10.
+[End-to-end samples, memory, and pinned versions](docs/maintenance/2026-11-26-cubical-results.jsonl#L444)
+
+A separate Bonsai H₂ probe reduced the stage median from 85.0 to 79.1 ms
+by counting dual forest faces by grade. This was measured in 24 paired
+calls and is a candidate for end-to-end validation.
+[H₂ probe samples](docs/maintenance/2026-11-26-cubical-results.jsonl#L441)
+
+#### Grade buckets for the dual forest and wide byte keys
+
+The 3D dual sweep resolves the local union-find roots before enumerating
+candidate faces. It appends candidates to grade buckets in the original
+tie order and decodes face coordinates only when a union succeeds.
+On Bonsai 128³, a paired stage probe reduced median H₂ time from
+70.2 to 54.5 ms and allocation by 10.5 MiB. All 18 paired calls
+produced the same forest masks and intervals.
+
+Byte volumes whose cell IDs exceed 24 bits use `UInt64` keys where
+grades and IDs share a key. The compact H₁ tree still indexes rows by
+`Int32`. The seeded 160³ volume has 4,096,000 voxels and 32,461,759
+cells in the cubemap.
+[Stage probes, profiles, and coverage](docs/maintenance/2026-11-26-cubical-results.jsonl#L501)
+
+| Float64 input | Previous Julia | Julia with wide keys and dual buckets | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 160³, 256 grades | 6.523 s | **3.465 s** | 4.028 s | 0.825–0.882 |
+| Bonsai 128³ | 532 ms | 512 ms | **477 ms** | 1.057–1.113 |
+| Gaussian noise 96³, continuous control | 777 ms | 763 ms | 817 ms | 0.835–1.009 |
+
+Six counterbalanced blocks provide 18 timed calls per arm. The 160³
+workload produced 1,486,244 intervals, with identical endpoints across
+the three arms and identical order and cell locations across the Julia
+arms. Managed allocation on that volume fell from 2.74 to 1.21 GB per
+call. Peak process RSS with verification buffers was 1.63 GiB before,
+1.57 GiB afterward, and 0.67 GiB for FlashCubical.
+[End-to-end samples and pinned versions](docs/maintenance/2026-11-26-cubical-results.jsonl#L516)
+
+#### Grade buckets for the primal forest
+
+The primal sweep resolves the local roots once and scans edges in
+descending cell order. Each grade bucket preserves that order, and a
+32-bit candidate stores the vertex and axis. Only successful unions
+decode the edge location. On the 160³ volume, isolated H₀ went from
+501 to 299 ms in 12 paired calls, with identical masks and intervals.
+[Primal and reduction probes](docs/maintenance/2026-11-26-cubical-results.jsonl#L508)
+
+| Float64 input | Julia with only dual buckets | Julia with both bucketed forests | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 160³, 256 grades | 3.447 s | **3.249 s** | 3.868 s | 0.779–0.861 |
+| Bonsai 128³ | 487 ms | 488 ms | 482 ms | 0.983–1.075 |
+| Gaussian noise 96³, continuous control | 724 ms | 755 ms | 781 ms | 0.917–1.078 |
+
+The 160³ median improved by another 0.20 s after adding primal buckets.
+The paired 95% interval versus the dual-only Julia version was 0.897–0.972.
+Managed allocation fell from 1.21 to 1.09 GB per call. Median peak process
+RSS with verification buffers fell from 1.54 to 1.44 GiB, compared with
+0.67 GiB in FlashCubical. On Bonsai, Julia is within 6 ms of the
+FlashCubical median. Both paired comparisons on the continuous control
+include 1. In 24 isolated H₀ calls on ranked Gaussian input the median
+was 80.2 ms before and 79.1 ms afterward.
+[End-to-end samples and correctness checks](docs/maintenance/2026-11-26-cubical-results.jsonl#L578)
+
+The installed source passed the full TDARipserer suite on Julia 1.12.5 and
+the fast backend suite on 1.10.10. A separate prototype on the 160³ volume
+creates intervals directly in the caller's scalar type. It went from
+3.22 to 3.02 s and saved 166 MB of managed allocation in 12 matched calls
+per arm. [Prototype samples and test coverage](docs/maintenance/2026-11-26-cubical-results.jsonl#L573)
+
+#### Direct byte intervals and active tree capacity
+
+The byte backend decodes grades when it constructs each interval and
+attaches the original filtration at that point. This removes the second
+allocation of interval metadata while retaining the lazy cubemap.
+Packed H₁ checks tree capacity against the rows left by projection.
+The heap remains available for larger active matrices.
+
+The seeded 192³ volume starts with 21,013,056 squares. The dual forest
+leaves 14,045,185 and apparent-pair projection leaves 6,722,908 active
+rows. A separate two-thread sweep checked 3,585,060 intervals across 24
+configurations with Float32 and Float64 inputs, including shifted grades,
+finite thresholds, fractional cutoffs, and requests through H₄. The
+interval order, original grade types, cell locations, and decoded
+cubemaps matched.
+[Row counts and two-thread parity](docs/maintenance/2026-11-26-cubical-results.jsonl#L635)
+
+| Float64 input | Previous Julia | Julia with direct byte intervals and active tree selection | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 192³, 256 grades | 13.432 s | **5.796 s** | 7.714 s | 0.725–0.760 |
+| Uniform noise 160³, 256 grades | 3.309 s | **3.205 s** | 4.073 s | 0.739–0.842 |
+| Bonsai 128³ | 491 ms | 468 ms | 493 ms | 0.962–1.072 |
+
+The 192³ fixture used 12 timed calls per implementation. The other
+fixtures used 18. Every barcode matched, and the Julia versions also
+matched order and cell locations. On 192³, managed allocation fell from
+2.82 to 1.58 GB per call. Peak process RSS with verification buffers
+was 2.43 GiB before, 1.99 GiB afterward, and 1.13 GiB for FlashCubical.
+On 160³, managed allocation fell by 166 MB per call, and the paired
+interval for warm time versus the previous Julia version includes 1.
+[End-to-end samples and pinned versions](docs/maintenance/2026-11-26-cubical-results.jsonl#L640)
+
+#### Packed reduction tails and interval ordering
+
+The reducer stores up to eight adjacent tail rows in a four-byte entry.
+It applies the mask with one XOR and updates the tree summary only when
+the leaf changes occupancy. Empty and singleton tails keep their inline
+pivot representation. For byte data, counting intervals by exact
+persistence length also preserves their order within ties.
+
+| Float64 input | Julia with direct intervals | Julia with packed tails and interval ordering | FlashCubical 0.1.0 | Paired Julia / FlashCubical 95% interval |
+|---|---:|---:|---:|---:|
+| Uniform noise 192³, 256 grades | 5.928 s | **5.866 s** | 7.651 s | 0.704–0.776 |
+| Uniform noise 160³, 256 grades | 3.265 s | **3.234 s** | 4.242 s | 0.717–0.786 |
+| Bonsai 128³ | 527 ms | 509 ms | 510 ms | 0.978–1.045 |
+
+The paired timing intervals against the previous Julia version include
+1 on all three volumes. Managed allocation fell by 31 MB on 192³ and
+67 MB on 160³. All barcodes matched, and the Julia arms also matched
+interval order and cell locations.
+[Matched comparisons and tests](docs/maintenance/2026-11-26-cubical-results.jsonl#L697)
+
+#### Continuous ranks after dual clearing
+
+The dual forest removes one distinct square for each top cell. The
+tree capacity check can therefore subtract the top-cell count from the
+geometric square count. This extends exact rank encoding to the 192³
+continuous fixture. In six paired calls, the median went from 22.53
+to 7.98 s with identical intervals and locations. A two-thread check
+with threshold 0.72 and cutoff 0.01 matched all 2,170,204 intervals.
+[Continuous rank probe and finite-threshold check](docs/maintenance/2026-11-26-cubical-results.jsonl#L756)
+
+In 12 timed calls per implementation spread across six alternating
+blocks, Julia and FlashCubical returned the same 2,589,163 intervals.
+The medians were 8.350 s and 8.270 s, and the 95% paired interval for
+Julia over FlashCubical was 0.987–1.065. The median peak process RSS
+with verification buffers was 2.25 GiB and 1.13 GiB, respectively. The
+final source passed the full TDARipserer suite on Julia 1.12.5 and the
+fast backend suite on 1.10.10.
+[Alternating blocks and test evidence](docs/maintenance/2026-11-26-cubical-results.jsonl#L760)
+
+#### Retained vertices and memory without verification buffers
+
+The result retains the encoded vertices and the grade decoder. Reading
+the cubemap builds it once from this snapshot. The existing lock lets
+concurrent readers share the rebuilt array, and old serialized maps with
+encoded cells remain readable.
+
+| Float64 volume | Previous retained encoding | Vertex snapshot | Previous complete result | New complete result |
+|---|---:|---:|---:|---:|
+| Continuous 192³ | 281.35 MB | 84.93 MB | 537.07 MB | 340.66 MB |
+| Quantized 192³ | 56.18 MB | 7.08 MB | 297.83 MB | 248.72 MB |
+
+Encoding sizes count array payloads, including the continuous grade
+table. Complete result sizes use `Base.summarysize`. Both legacy and new
+serialized forms passed reconstruction after mutating the caller's data,
+with all concurrent readers receiving the same array.
+
+Reconstructing the 192³ Float64 cubemap from the vertices uses a temporary
+56.63 MB array. In four warmed expansion pairs the continuous median went
+from 221 to 208 ms and the quantized median went from 108 to 154 ms. Later
+reads reuse the expanded array.
+[Retained sizes, expansion trials, and serialization checks](docs/maintenance/2026-11-26-cubical-results.jsonl#L774)
+
+#### Counted candidates for continuous grades
+
+The 3D forests count candidates by rank, then write their 32-bit IDs into
+the resulting ranges in the original tie order. The H₁ column assembler
+uses the same grade ordering by counting. On continuous 192³, the staged
+profile reduced allocation from 694 to 263 MB in H₀, from 412 to 155 MB in
+H₂, and from 1,076 to 1,014 MB in H₁.
+
+| Float64 volume, verifier omitted | Julia before | Julia after | FlashCubical 0.1.0 | Julia / FlashCubical paired 95% interval |
+|---|---:|---:|---:|---:|
+| Continuous 192³, snapshot and counted candidates | 7.555 s | **7.241 s** | 7.552 s | 0.858–0.979 |
+| Quantized 192³, snapshot only | 5.355 s | 5.437 s | 7.231 s | 0.721–0.782 |
+
+Each row uses 12 measured calls per arm in six counterbalanced blocks
+on one core. The driver checks the interval count on every call.
+Separate runs confirmed the full barcodes and interval locations on the
+installed source. Continuous managed allocation dropped from 2.68 to
+1.93 GB per call. The median peak process RSS was 2.32 GiB before,
+2.30 GiB afterward, and 0.95 GiB in FlashCubical. The paired peak RSS
+interval versus the previous Julia version was 0.979–1.003. On the
+quantized fixture the corresponding medians were 1.71, 1.73, and
+0.95 GiB, with a paired Julia-to-previous interval of 0.985–1.071.
+[Memory samples and settings](docs/maintenance/2026-11-26-cubical-results.jsonl#L792)
+
+On Gaussian 96³, the medians were 763 ms before, 651 ms after, and 784 ms
+for FlashCubical. The paired 95% interval for Julia over FlashCubical was
+0.702–0.987. The 321,629 intervals matched, and both Julia versions
+returned the same order and cell locations. The final source passed
+the full TDARipserer suite on Julia 1.12.5 and the fast backend suite on
+1.10.10. [Gaussian samples](docs/maintenance/2026-11-26-cubical-results.jsonl#L831) ·
+[Correctness and test coverage](docs/maintenance/2026-11-26-cubical-results.jsonl#L788)
+
+#### Reusing the ranked cubical workspace
+
+On continuous volumes with at least 2²² vertices, H₁ reuses the square
+slots of the private ranked cubemap for reduced row ranks. The square's
+grade is recovered as the maximum of two opposite edges. On one worker,
+links fit in the high byte and the four counting sorts share a positions
+array. Two workers keep links separate during parallel assembly. The
+returned filtration still holds the original ranked vertex snapshot.
+
+| Continuous 192³, one pinned core | Time | Peak process RSS | Julia allocation per call |
+|---|---:|---:|---:|
+| Previous Julia | 6.61 s | 2.29 GiB | 1.93 GB |
+| Reused workspace Julia | **6.71 s** | **1.76 GiB** | **1.67 GB** |
+| FlashCubical 0.1.0 | 7.64 s | 0.95 GiB | |
+
+The paired 95% interval for optimized Julia over previous Julia was
+0.956–1.138 for wall time and 0.756–0.833 for peak RSS. The wall-time
+interval over FlashCubical was 0.851–0.969. All six blocks checked interval
+counts after a cold call, a warm-up call, and a reported call. The memory
+samples include startup and runtime allocation. Median RSS growth above
+the loaded-input measurement was about 0.86 GiB for both optimized Julia
+and FlashCubical. Separate checks matched all 2,589,163 barcode intervals
+and preserved the order and cell locations between the two Julia versions.
+[FlashCubical](https://arxiv.org/abs/2606.04801)
+
+In the phase probe, managed H₁ allocation dropped from 1,014 MB to 789 MB.
+On the held-out 145 × 171 × 179 Gaussian volume with threshold 0.5 and cutoff
+0.025, allocation fell from 842 MB to 684 MB on one worker. Both new routes
+matched all 1,338,899 intervals and cell locations, including the two-worker
+run. The Bonsai 128³ byte-encoded control also matched exact locations.
+The package suite passed on Julia 1.12.5 and the fast backends passed on
+1.10.10. [Samples and hashes](docs/maintenance/2026-11-27-cubical-reused-workspace-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#cubical-optimization-follow-up)
+
+#### Caching the first 3D cubical call
+
+On Julia 1.9 and later, TDARipserer precompiles Float32 and Float64 3D
+cubical persistence through H₂. A 21³ grid exercises the continuous,
+losslessly byte-encoded, and ranked kernels, including both workspace
+strategies used by the ranked path.
+
+| Float64 volume | Implementation | First call | Whole process | Peak RSS |
+|---|---|---:|---:|---:|
+| Gaussian 96³ | Previous Julia | 16.50 s | 17.97 s | 1,010 MiB |
+| | Julia with the workload | **0.81 s** | **2.60 s** | **601 MiB** |
+| | FlashCubical 0.1.0 | 0.78 s | 0.88 s | 159 MiB |
+| Uniform 192³ | Previous Julia | 22.34 s | 23.96 s | 1,721 MiB |
+| | Julia with the workload | **6.88 s** | **8.63 s** | **1,495 MiB** |
+| | FlashCubical 0.1.0 | 7.37 s | 7.46 s | 960 MiB |
+
+Each cell is the median of six fresh processes on one pinned core, using
+all six execution orders. The first call includes residual compilation
+and the whole-process measurement also includes startup, import and
+input loading. On 192³ the first call was faster than FlashCubical in
+five blocks, with paired time ratios of 0.807–1.008 across the six.
+Separate checks matched every barcode interval against FlashCubical and
+verified the ordered cell locations between the two Julia versions.
+Generating the workload's native cache once took 54 s on this machine.
+The package's native cache grew from 3.1 to 40.9 MiB.
+
+With the Julia process already warm, the median on 192³ changed from
+6.01 s to 5.73 s, and the median on 96³ changed from 0.64 s to 0.68 s.
+The observed ranges overlapped on both fixtures, with eight measured
+calls per version and fixture.
+
+The indexed Rips experiment on the first 5,000 torus points reduced its
+first call from 7.09 s to 17 ms. The same experiment increased warm
+runtime per call by 31% and 34% on the two cores tested, with 64 calls
+per measured batch. The installed workload covers cubical persistence.
+With that workload, the median warm Rips time per call changed from
+12.22 ms to 12.34 ms across eight measured batches per version.
+[Samples and hashes](docs/maintenance/2026-11-27-precompile-cold-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#measuring-the-first-cubical-call)
+
+#### Bucketed continuous vertex grades
+
+The ranked 3D backend partitions vertices into monotone grade buckets and
+reuses one sorting buffer. Comparisons of original grades resolve every
+packed-key collision. The global sort handles extreme ranges and heavily
+skewed buckets.
+
+| Float64 volume | Rank preparation before | Rank preparation after | Julia allocation before | Julia allocation after |
+|---|---:|---:|---:|---:|
+| Gaussian 96³ | 52.7 ms | 37.6 ms | 28.3 MB | 18.7 MB |
+| Uniform 192³ | 401.2 ms | 278.4 ms | 226.5 MB | 143.7 MB |
+| Gaussian 145 × 171 × 179 | 268.7 ms | 208.2 ms | 142.0 MB | 93.5 MB |
+
+There were six warm batches per version on one physical core. Each
+192³ batch timed four calls and each 96³ batch timed 24 calls. Every
+batch verified reconstruction from the ranks. Separate checks matched
+all interval endpoints and ordered cell locations on both cubes, the
+anisotropic Gaussian volume with a threshold and cutoff on two threads,
+and the byte-encoded Bonsai 128³ control.
+
+The 192³ first-call medians were 7.11 s before, 7.22 s after, and 7.71 s
+for FlashCubical 0.1.0 across six fresh processes per arm. End-to-end
+runtime and peak RSS remained close to the previous Julia version on
+this fixture. The backend tests passed on Julia 1.10.10.
+[Individual batches, process timings, and hashes](docs/maintenance/2026-11-27-cubical-rank-buckets-results.jsonl)
+
+#### Wider cubical pivot tree
+
+The H₁ reducer uses a fifth summary level when the square ranks exceed the
+four-level capacity. Smaller trees keep their existing storage and tail
+encoding. The ranked volume backend reuses the sorted square list if the
+ranks outgrow the packed grade words.
+
+| Uniform Float64 208³ | First call | Whole process | Peak RSS |
+|---|---:|---:|---:|
+| Previous Julia | 27.95 s | 29.67 s | 2.86 GiB |
+| Julia with the wider tree and grade buckets | **8.91 s** | **10.63 s** | **1.83 GiB** |
+| FlashCubical 0.1.0 | 9.21 s | 9.31 s | 1.20 GiB |
+
+Medians use six fresh processes per implementation, one pinned core,
+and all six execution orders. The Julia first call was faster than
+FlashCubical in five blocks. The paired Julia to FlashCubical first-call
+ratios ranged from 0.903 to 1.020. Separate checks matched all 3,293,780
+intervals against FlashCubical and the previous Julia version. The
+one-thread and two-thread Julia runs preserved all ordered birth and death
+cell locations. On the warmed 192³ control, medians were 6.83 s with the
+four-level implementation and 6.93 s with the wider implementation, with
+overlapping observed ranges. Fast backend tests passed on Julia 1.12.5
+and 1.10.10.
+[Individual trials, hashes, and test coverage](docs/maintenance/2026-11-27-cubical-wide-tree-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#measuring-the-first-cubical-call)
+
+#### Shared cubical links and package startup
+
+The ranked solver reserves six bits for cofacet directions and uses the
+remaining 26 bits for grades and row ranks. This lets the 208³ and 256³
+cases reuse the private cubemap on one thread. Packing alone saved
+71.4 MB of managed allocation at 208³ and lowered median peak RSS by
+57 MiB in a separate six-block comparison.
+
+TDAPersistenceDiagrams loads its ScientificTypes methods through a
+package extension on Julia 1.9 and later. Four independent imports per
+version put the median import at 0.66 s before and 0.27 s after. Both
+import orders produced the same types on Julia 1.12.5. Julia 1.6.7
+preserved the scientific-type methods through the legacy dependency.
+[Julia package extensions](https://pkgdocs.julialang.org/v1/creating-packages/#Transition-from-normal-dependency-to-extension)
+
+| Uniform Float64 volume | Implementation | First call | Whole process | Peak RSS |
+|---|---|---:|---:|---:|
+| 208³ | Previous Julia | 9.20 s | 10.92 s | 1.84 GiB |
+| 208³ | Julia with both changes | **9.01 s** | **10.37 s** | **1.66 GiB** |
+| 208³ | FlashCubical 0.1.0 | 9.80 s | 9.91 s | 1.20 GiB |
+| 256³ | Previous Julia | 19.31 s | 21.29 s | 3.10 GiB |
+| 256³ | Julia with both changes | **18.26 s** | **19.66 s** | **2.86 GiB** |
+| 256³ | FlashCubical 0.1.0 | 20.12 s | 20.23 s | 2.20 GiB |
+
+Each row is the median of six fresh processes on a pinned core. The
+256³ Julia process finished ahead of FlashCubical in five of six
+blocks, with paired process time ratios of 0.936–1.180. Julia's launch
+and package load account for the remaining time gap on 208³.
+Separate checks matched all 6,145,975 intervals at 256³ and preserved
+every ordered Julia birth and death cell location. The full
+TDAPersistenceDiagrams suite and the fast TDARipserer backends passed
+on Julia 1.12.5. The fast backends also passed on Julia 1.10.10.
+[Samples and hashes](docs/maintenance/2026-11-27-cubical-memory-and-startup-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#measuring-the-first-cubical-call)
+
+#### Reusing cubemap slots for ordered squares
+
+After the two forest sweeps, a large ranked reduction on one thread uses
+the vertex and top-cell slots of its working cubemap for ordered square
+IDs. The dual mask is scanned by word in descending cell-ID order to
+preserve ties. Apparent-pair projection walks the shared slots line by
+line.
+
+| Uniform Float64 volume | Implementation | First call | Whole process | Peak RSS |
+|---|---|---:|---:|---:|
+| 208³ | Previous Julia | 9.01 s | 10.36 s | 1.66 GiB |
+| 208³ | Julia with shared square IDs | 9.08 s | 10.38 s | **1.62 GiB** |
+| 208³ | FlashCubical 0.1.0 | 9.79 s | 9.90 s | 1.20 GiB |
+| 256³ | Previous Julia | 17.81 s | 19.14 s | 2.83 GiB |
+| 256³ | Julia with shared square IDs | 17.81 s | 19.18 s | **2.75 GiB** |
+| 256³ | FlashCubical 0.1.0 | 19.54 s | 19.64 s | 2.20 GiB |
+
+Six counterbalanced fresh-process blocks on one pinned core per fixture
+produced these medians. On 256³, the Julia process finished ahead of FlashCubical
+in all six blocks. The paired whole-process time ratios were 0.962–0.989.
+Median managed allocation in Julia dropped by 133.3 MB and median peak
+RSS by 89 MiB on that fixture. Each block reduced peak RSS relative to
+the previous Julia version.
+
+Complete barcode and ordered cell-location checks passed on both cubes,
+on Bonsai 128³, and on the 145 × 171 × 179 volume at threshold 0.5 and
+cutoff 0.025. The 208³ check also passed with two threads. The fast
+backends passed on Julia 1.10.10 and 1.12.5.
+[Individual trials and exact checks](docs/maintenance/2026-11-27-cubical-shared-rows-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#measuring-the-first-cubical-call)
+
+### Alpha complex follow-up
+
+For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
+circumcenters with fixed-size formulas in coordinates relative to the first
+vertex. The pivoted solve handles poorly conditioned simplices. Grade
+propagation uses the existing simplex IDs, and computing the default cutoff
+can stop searching a candidate center when a single distance rules it out.
+
+| Workload | Previous Julia | Optimized Julia | GUDHI 3.13.0 |
+|---|---:|---:|---:|
+| Dragon, 500 points, H₀–H₂ | 17.71 ms | **9.70 ms** | 12.87 ms |
+| Dragon, 2,000 points, H₀–H₂ | 76.99 ms | **44.78 ms** | 64.74 ms |
+| Annulus, 2,000 points, H₀–H₁ | 8.84 ms | **6.68 ms** | 9.90 ms |
+| Uniform 3D cloud, 4,096 points, H₀–H₂ | 194.51 ms | **113.33 ms** | 138.50 ms |
+
+Each arm used seven warmed calls with one core and an infinite cutoff. The
+timer includes triangulation, grade propagation, and persistence from the
+same in-memory coordinates. All four interval multisets matched GUDHI in
+dimensions, multiplicities, and essential classes after conversion to
+diameters. The largest absolute endpoint difference was 1.6 × 10⁻¹².
+On Dragon 2,000, filtration construction fell from 62.37 ms to 30.42 ms
+and Julia-managed allocation for the whole call fell from 115 MB to 16 MB.
+[Raw timings and parity checks](docs/maintenance/2026-11-26-alpha-results.jsonl) · [Benchmark commands](benchmarks/performance/README.md#alpha-complex-follow-up) · [GUDHI alpha documentation](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html)
+
+A separate check used a regular grid with coordinates spaced by 0.25. On the
+5×5×5 grid, both Julia versions reported 29 essential H₂ classes where
+GUDHI in exact mode reported zero. The optimized path reduced the number
+of positive intervals shorter than 10⁻¹² from 119 to 15 on that grid.
+Qhull returned 29 coplanar tetrahedra that `Alpha` discarded. In a probe,
+reinserting them with the maximum grade of their faces removed all 29
+essential classes and preserved the 64 finite H₂ intervals above the
+roundoff threshold. Shuffled and translated grids showed that reinsertion
+alone could leave incorrect intervals.
+[Grid validation](docs/maintenance/2026-11-26-alpha-results.jsonl#L14)
+
+#### Degenerate 3D alpha complexes
+
+When the floating-point test is inconclusive, `Alpha` uses exact dyadic
+predicates to distinguish thin tetrahedra from planar, cocircular ones. It
+shares the grade across the triangular faces of each planar group and
+checks the corresponding edge grades against Delaunay neighbors. The common
+integer path uses `Int128` for the exact comparisons. If Qhull omits distinct
+sites, a second attempt scales the lifted coordinates before triangulation.
+The thin 5×5×5 grid recovered all 18 previously omitted sites. [Qhull scaling and triangulation options](https://www.qhull.org/html/qh-optq.htm)
+
+| Workload | Previous Julia | Corrected Julia | GUDHI 3.13.0 |
+|---|---:|---:|---:|
+| Grid 5×5×5 | 2.55 ms with 31 extra essential H₂ classes | 2.59 ms | **1.71 ms safe**, 8.54 ms exact |
+| Dragon, 2,000 points | 48.59 ms | **44.15 ms** | 58.65 ms safe |
+| Uniform 3D cloud, 4,096 points | 112.47 ms | **112.78 ms** | 134.41 ms safe |
+
+Each arm used seven warmed calls pinned to the same core. Both GUDHI modes
+and corrected Julia returned 64 finite H₂ intervals and zero essential H₂
+classes on the grid in the comparison above. A sweep of 45 grids, integer
+clouds, cospherical clouds, and thin geometries checked H₀–H₂ over F₂ at an
+infinite cutoff and two finite cutoffs per case. All 135 interval multisets
+matched GUDHI's exact mode after filtering roundoff-length intervals. A
+separate check compared the complete, unfiltered Dragon and uniform barcodes.
+[Raw results and hashes](docs/maintenance/2026-11-26-alpha-results.jsonl#L19) · [Reproduction commands](benchmarks/performance/README.md#alpha-complex-follow-up)
+
+### Exact bottleneck distance follow-up
+
+At a candidate radius, the geometric search only requires matches for
+points farther from the diagonal than that radius. It scans feasible
+coordinate ranges and reuses buffers for alternating paths. Searching
+ordered Float64 bit patterns finds the smallest feasible radius exactly.
+Equal counts of essential intervals contribute the maximum difference
+between their sorted birth grades.
+
+| Intervals per diagram | Previous Julia | Geometric Julia | GUDHI 3.13.0 exact |
+|---:|---:|---:|---:|
+| 512 | 734.3 ms | **1.30 ms** | 101.6 ms |
+| 1,024 | 7.543 s | **6.35 ms** | 376.8 ms |
+| 2,048 | — | **35.6 ms** | 1.417 s |
+| 4,096 | — | **186.8 ms** | 6.289 s |
+
+Each comparison starts with the same in-memory diagrams and uses one
+core. The smaller Julia rows include ten and eight alternating pairs.
+The larger geometric and GUDHI rows use five warm samples per arm.
+At 2,048 intervals the previous implementation returned the reference
+distance on its cold call before the overall 220 s probe reached its
+time limit. At 4,096 intervals the geometric call allocated 788 KB.
+The 1,024-interval paired median allocation fell from 935 MB to 198 KB.
+
+Every exact distance matched GUDHI. The independent exhaustive assignment
+oracle matched 2,000 small pairs, including ties, subnormal endpoints,
+and essential intervals. The full TDAPersistenceDiagrams suite passed on
+Julia 1.12.5 and the matching suite passed on 1.10.10.
+[Raw samples and exact values](docs/maintenance/2026-11-26-bottleneck-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#exact-bottleneck-distance) ·
+[GUDHI bottleneck options](https://gudhi.inria.fr/python/latest/bottleneck_distance_user.html)
+
+#### Complete matchings and ordered one-dimensional sweeps
+
+Geometric bottleneck matching preserves original interval indices, assigns
+unmatched intervals to the diagonal, and joins the freed diagonal copies.
+When the diagrams share one coordinate and diagonal costs are monotone
+along the other, the feasibility search sweeps the sorted intervals from
+the largest diagonal costs. This covers the O(3) H₀ diagrams, whose births
+are all zero. The paired stage test went from 5.014 s to 5.996 ms with the
+same optimum and a complete assignment on every call.
+
+| Complete exact assignment | Calls per arm | Julia | Oineus 0.9.31 |
+|---|---:|---:|---:|
+| Dyadic diagrams, 2,048 each | 18 | **27.7 ms** | 599 ms |
+| Dyadic diagrams, 4,096 each | 18 | **131.7 ms** | 1.886 s |
+| O(3) H₀, 8,192 and 12,288 | 12 | **3.73 ms** | 6.644 s |
+| Bonsai H₁, 5,871 and 25,117 | 12 | **10.8 ms** | 11.330 s |
+
+Each peer comparison uses six alternating blocks pinned to one physical
+core. Oineus uses `delta=0.0` with essential intervals enabled. Every call
+returned a complete assignment at the same exact cost. In eight separate
+32-call batches of O(3) H₀, the median elapsed time was 116 ms per batch,
+or 3.62 ms per assignment. The Bonsai throughput check used eight
+12-call batches and measured 10.38 ms per assignment.
+
+On 1,024 dyadic intervals, eight paired Julia trials reduced complete
+matching time from 7.242 s to 6.98 ms and managed allocations from
+935 MB to 512 KB. Distance-only timings on the 2,048- and 4,096-point
+controls were stable. The exhaustive assignment oracle matched the
+complete geometric assignments on 5,000 small diagrams and checked
+another 10,000 pairs after adding the ordered sweep.
+[Raw matching samples and exact checks](docs/maintenance/2026-11-26-bottleneck-results.jsonl#L25) ·
+[Reproduction commands](benchmarks/performance/README.md#exact-bottleneck-matching) ·
+[Oineus matching options](https://oineus.readthedocs.io/en/stable/topics/diagrams_distances.html)
+
+### Exact Wasserstein matching follow-up · 27 November 2026
+
+TDAPersistenceDiagrams now solves a rectangular assignment by shortest
+augmenting paths and matches essential intervals in sorted birth order.
+For 4,096 finite intervals per side, the cost matrix is 128 MiB, down from
+512 MiB for the previous augmented matrix. With 1,024 and 4,096 finite
+intervals, it is 32 MiB. The full matching retains the original interval
+indices. [Rectangular assignment algorithms](https://doi.org/10.1109/TAES.2016.140952)
+
+| Diagrams | Metric | Julia 1.12.5 | GUDHI 3.13.0 + POT 0.9.6.post1 |
+|---|---|---:|---:|
+| Dyadic, 4,096 each | W₁, L∞ | **0.618 s** | 2.494 s |
+| Dyadic, 4,096 each | W₂, L₂ | **1.080 s** | 1.907 s |
+| Bonsai H₁, sampled to 4,096 each | W₁, L∞ | **0.541 s** | 4.168 s |
+| Dyadic, 1,027 × 4,099 with essential intervals, batches of eight | W₁, L∞ | **22.1 ms** | 229.2 ms |
+| Dyadic, 1,027 × 4,099 with essential intervals, batches of four | W₂, L₂ | **100.0 ms** | 282.8 ms |
+
+Times are medians of block medians, normalized per call for batches. Each
+case uses six alternating blocks with two warmed samples per arm and block,
+on one pinned i9-13980HX core. Each call returns a complete assignment, and
+the runner checks interval coverage and recomputes its cost. W₁ costs agree
+exactly for these inputs. The comparison allows a relative floating-point
+tolerance of 5 × 10⁻¹³ for W₂. On the smaller 512-interval control, the old
+Julia implementation took 1.69 s for W₁ and 1.82 s for W₂, compared with
+3.03 ms and 6.31 ms after the change. The new solver also passed 5,000 small
+exhaustive checks and 300 checks against the previous dense Hungarian solver.
+[Raw samples, input hashes, and validation results](docs/maintenance/2026-11-27-wasserstein-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#exact-wasserstein-matching) ·
+[GUDHI Wasserstein matching](https://gudhi.inria.fr/python/latest/wasserstein_distance_user.html)
+
+On the balanced dyadic control, shortest-path assignment accounts for 93%
+to 96% of the measured time in matrix construction and assignment. Pairing
+costs less than using both diagonal projections for 9% to 10% of all pairs
+in the dyadic control and 12% to 14% in Bonsai. These counts motivate a
+sparse exact assignment benchmark. For large diagrams with shared birth
+coordinates, a two-row ordered dynamic program is another candidate. On
+the O(3) H₀ diagrams with 8,192 and 12,288
+intervals, a distance-only prototype took 0.687 s for W₁ and 0.874 s for W₂.
+The production matcher hit a 60 s limit before returning its first W₁
+assignment on that fixture. The follow-up below measures full assignments
+from the ordered solvers.
+
+### Full Wasserstein assignments on O(3) H₀
+
+For W₁ and W₂ on a common axis, convex pair costs admit an ordered optimum
+with each diagonal penalty preserved. The dynamic program uses one row of
+scores and stores two bits per cell when recovering a matching. For W₁ with
+L∞ ground distance on a zero-anchored axis, the diagonal cost is half the
+lifetime. When coordinates fit a common binary grid, an exact integer
+convex-flow solver reduces time to O((n + m) log(n + m)) and memory to
+O(n + m), including the full assignment. [Ordered partial transport](https://openaccess.thecvf.com/content/CVPR2023/html/Bai_Sliced_Optimal_Partial_Transport_CVPR_2023_paper.html)
+
+| Exact full matching, 8,192 × 12,288 intervals | Julia | GUDHI + POT | Speedup |
+|---|---:|---:|---:|
+| W₁, L∞, convex flow | **4.332 ms** | 8.016 s | 1,850× |
+| W₂, L₂, ordered assignment | **0.348 s** | 12.530 s | 36.0× |
+
+Each metric used six alternating blocks pinned to one physical core. For
+W₁, Julia's elapsed time includes batches of 64 full matchings and is
+divided by 64. Each block includes two reported samples per arm. Every
+matching was checked against the original interval coordinates, including
+the two essential intervals per side. Both arms received the same stable
+partition with essential intervals last to accommodate GUDHI 3.13.0's
+indexing. The Julia scale test also checked the original ordering.
+
+The 32-fold O(3) replication returned a complete W₁ assignment for 262,144
+and 393,216 intervals in a median of 55.1 ms, with exactly 32 times the
+original cost. A shuffled synthetic test with 200,000 distinct intervals
+per side returned the known optimum in 90.3 ms per call, measured in
+batches of four. Its right endpoints are shifted by 2⁻²² and the dual
+potential 1.25 − t stays within the diagonal prices on the entire support.
+The flow solver agreed with the exhaustive oracle in 5,000 cases. Another
+1,200 ordered cases agreed with the dense Hungarian optimum within floating
+point rounding. [Raw samples and verification](docs/maintenance/2026-11-27-wasserstein-ordered-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#ordered-wasserstein-matching-on-o3-h₀)
+
+### Sparse exact Wasserstein on general diagrams
+
+A pair can improve a matching only when it costs less than sending both
+endpoints to the diagonal. Bounds on birth, death, and diagonal costs allow
+the solver to skip entire boxes of pairs. A sparse shortest augmenting
+path solver processes the candidate graph, with a private deletion edge
+for each row. A density check selects the compact rectangular solver for
+crowded inputs. W₁ can also pair identical integer-coordinate intervals
+before building the graph. The triangle inequality and the 1-Lipschitz
+distance to the diagonal preserve the optimum.
+[Sparse linear assignment](https://doi.org/10.1007/BF02278710)
+
+| Exact full matching | Sparse Julia | Previous compact Julia | GUDHI + POT |
+|---|---:|---:|---:|
+| Dyadic, 4,096 × 4,096, W₁ with L∞ | **0.120 s** | 0.688 s | 2.960 s |
+| Dyadic, 4,096 × 4,096, W₂ with L₂ | **0.366 s** | 1.189 s | 2.197 s |
+| Bonsai H₁, sampled to 4,096 × 4,096, W₁ with L∞ | **12.1 ms** | 0.594 s | 4.472 s |
+
+On the full Bonsai H₁ diagrams with 5,871 and 25,117 intervals, Julia
+pre-matched 5,345 identical pairs and solved the complete assignment in
+**16.7 ms**, against **10.034 s** for GUDHI + POT. Both returned a cost of
+58,157. Each Julia sample batched 24 assignments, for about 401 ms of
+work. Each direct comparison used six alternating blocks on one pinned
+core. Managed allocation per call on the 4,096 × 4,096 dyadic input fell
+from 135 MB to 21 MB for W₁ and to 19 MB for W₂.
+
+For 32,768 × 40,960 shuffled intervals from separated synthetic groups,
+complete assignments took 29.6 ms for W₁ and 40.3 ms for W₂. GUDHI + POT
+verified the optimum by solving each of the 512 independent groups. An
+assignment-only probe on the dyadic graphs took 0.121 s and 0.416 s in
+Julia, versus 0.467 s and 1.681 s in SciPy's LAPJVsp, with the same finite
+edges and one private deletion edge per row. The regression checks cover
+8,000 exhaustive sparse graphs, 600 comparisons with dense solvers, and
+220 integer-coordinate cancellation cases. [Raw timings and validation](docs/maintenance/2026-11-27-wasserstein-sparse-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#sparse-wasserstein-matching-on-general-diagrams) ·
+[SciPy sparse assignment](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.min_weight_full_bipartite_matching.html)
+
 ### Next engineering targets
 
-1. **Cubical H₀ and H₁ in 3D.** The 64³ probe spent 80 ms in H₀, 88 ms reducing H₁, 20 ms constructing the grid, and 13 ms in dual H₂. Compute primal and dual unions first, exclude the paired edges and squares from H₁, and use local lookup-table pruning for equal-grade pairs. Benchmark compact cell IDs and on-demand grades against the expanded cubemap. The first target is FlashCubical's 42 ms on the shared volume with parity on ties, noise, and smooth fields. Its paper reports 0.53 s on a 128³ Bonsai volume versus 2.94 s for CubicalRipser on its machine. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
-2. **Partition thresholded Rips before collapse.** O(3) splits into 510- and 514-vertex components. In a seven-sample prototype, two Julia threads reduced 103.1 ms to 49.9 ms with one pass per component and to 37.5 ms with three. Every barcode matched. The one-thread Perseus median was 33.1 ms in the main run. On the whole graph, three passes retained 8,034 edges versus 12,457 after one pass, but the time saved varied between runs. Cap extra passes using retained edge counts and reduction cost. Keep vertex order within components and verify global simplex IDs and representatives before broadening the API. Test the strategy on the published O(3), fractal, and dragon workloads at their declared cutoffs. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance) · [Swap, Shift and Trim](https://arxiv.org/abs/2203.07022)
+1. **Reduce peak memory on large 3D cubical volumes.** On continuous 192³, the counted backend uses less time than FlashCubical in the memory run and still peaks at 2.30 GiB versus 0.95 GiB. The H₁ stage allocates about 1 GB. Profile the row projection, reduced tails, and interval metadata within that stage. Extend residual-size dispatch to held-out truncated volumes and compare additional real fixtures. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
+2. **Improve end-to-end Rips time across graph sizes.** O(3) through 12,288 points and the larger sphere retain a lead in the counterbalanced runs. The phase probe attributes most backward sweep time to the initial witness search, later ranks, and grade shifts. Compare pass limits using the surviving edge counts and clique work. Include new seeds and track cold calls and peak RSS alongside timing. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance)
 3. **Choose exact Rips backends from graph structure.** Sweep radius, density, dimension, and connected-component sizes on held-out inputs. Use indexed graph construction where eligible, packed collapse where its quadratic neighborhood storage pays off, and sparse adjacency otherwise. Compare RedZeD active enumeration for H₁ and Dory's batched reduction for large sparse H₂. Include precomputed graphs, duplicate points, tied and cutoff grades, odd fields, and representative-producing calls before promoting any default. [RedZeD](https://arxiv.org/abs/2606.06310) · [Dory](https://pmc.ncbi.nlm.nih.gov/articles/PMC11105796/)
 4. **Measure GPU crossovers end to end.** Compare dense Rips against Ripser++, which reports up to 30× over original Ripser using GPU apparent-pair discovery. For cubical PH, benchmark cuCube on large 2D inputs and TopoGPU on matching 3D top-cell filtrations. TopoGPU reports a 53.2× average over CubicalRipser on RTX 4080 workloads. Record both resident-device time and host-to-host time, including transfers, synchronization, and peak VRAM. [Ripser++ paper](https://arxiv.org/abs/2003.07989) · [cuCube paper](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESA.2026.5) · [TopoGPU paper](https://arxiv.org/abs/2610.10959)
-5. **Extend coverage beyond Rips and images.** Time alpha triangulation, grade propagation, and reduction separately against GUDHI in 2D and 3D. Match Mapper graph construction and whole workflows against KeplerMapper and giotto-tda with identical cover memberships and clustering rules. Match ToMATo partitions and merge trees on supplied graphs and densities. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/giotto-ai/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Match Mapper graph construction and whole workflows against KeplerMapper and giotto-tda with identical cover memberships and clustering rules. Match ToMATo partitions and merge trees on supplied graphs and densities. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
 
 Additional release baselines include TamerOp's Julia Rips and cubical engines. Its benchmarks report workload-dependent results against C++ Ripser and a 2.18× aggregate advantage over CubicalRipser across 48 image and volume requests. Keep direct peer results and published figures attached to their own fixtures and hardware. A release comparison should use reserved fixtures and report passes, failures, throughput, cold latency, and peak memory alongside warmed wall time. [TamerOp Rips benchmarks](https://www.tamerop.com/benchmarks/ripser_cpp.html) · [TamerOp cubical benchmarks](https://www.tamerop.com/benchmarks/cubicalripser.html)
 
