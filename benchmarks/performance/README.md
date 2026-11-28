@@ -928,6 +928,36 @@ EOF
 done
 ```
 
+### ToMATo radius-grid memory comparison
+
+Reuse the same runner, Python packages, and pinned core. Prepare
+`BEFORE_TOMATO_GRID` with ToMATo `2e45ea9` and MetricSpaces `c05a2fd`.
+The optimized project resolves ToMATo `071bcb5` and MetricSpaces `230f599`.
+
+```sh
+for spec in \
+    'large2d 524288 2 .00338 uniform 707089' \
+    'uniform3d 262144 3 .024 uniform 198653' \
+    'islands2d 131072 2 .0017 islands 411937' \
+    'million2d 1048576 2 .00239 uniform 963211'; do
+    read -r name points dimensions radius fixture seed <<EOF
+$spec
+EOF
+    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/grid-$name" \
+        --previous-project "$BEFORE_TOMATO_GRID" --cpu 10 --fixture "$fixture" --seed "$seed" \
+        >"$OUT/grid-$name.jsonl"
+done
+```
+
+For the separate matrix constructor benchmark, use
+`reshape(Float64.(1:1048576), 2, 524288)`. In each Julia project and
+fresh process pinned to CPU 14, warm three calls to `EuclideanSpace`,
+collect garbage once, then use `@timed` on a loop of 96 calls. Return the
+last point vector and divide elapsed time and allocated bytes by 96.
+Alternate the two Julia project orders over six blocks. The point-cloud
+runner times the already materialized points. Its process RSS includes the
+earlier coordinate conversion.
+
 ## Mapper with fixed lens intervals
 
 Use a baseline Julia environment that resolves TDAmapper at `33320ec`
