@@ -120,7 +120,7 @@ def compare(args):
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
 
     def julia_command(project):
-        return ["julia", "--startup-file=no", "-t1", f"--project={project.resolve()}",
+        return ["julia", "--startup-file=no", f"-t{args.julia_threads}", f"--project={project.resolve()}",
                 "-e", worker, *fixture_args]
 
     commands = {
@@ -151,7 +151,8 @@ def compare(args):
                 "kind": "cubical_memory_block", "case": fixture.stem, "arm": arm,
                 "version": lines[-1][1], "block": block, "order": order,
                 "cold_only": args.cold_only, "process_seconds": process_seconds,
-                "cpu_affinity": args.cpu, "threads": 1, "side": args.side, "dim_max": 2,
+                "cpu_affinity": args.cpu, "threads": 1 if arm == "flash" else args.julia_threads,
+                "side": args.side, "dim_max": 2,
                 "input_sha256": checksum, "intervals_checked": args.intervals,
                 "input_loaded_memory_kib": list(map(int, lines[0][1].split(","))),
                 "import_seconds": float(lines[0][2]), "input_read_seconds": float(lines[0][3]),
@@ -194,7 +195,8 @@ def verify(args):
         intervals = Path(folder) / "intervals.bin"
         for arm, project in (("previous", args.previous_project), ("optimized", args.julia_project)):
             result = subprocess.check_output([
-                "taskset", "-c", args.cpu, "julia", "--startup-file=no", "-t1", f"--project={project.resolve()}",
+                "taskset", "-c", args.cpu, "julia", "--startup-file=no",
+                f"-t{args.julia_threads}", f"--project={project.resolve()}",
                 "-e", JULIA_VERIFY, fixture, str(args.side), intervals,
             ], env=env, text=True)
             count, locations[arm] = result.strip().split("\t")
@@ -222,12 +224,13 @@ if __name__ == "__main__":
         parser.add_argument("--previous-project", type=Path, required=True)
         parser.add_argument("--julia-project", type=Path, default=Path(__file__).resolve().parents[2])
         parser.add_argument("--cpu", default="14")
+        parser.add_argument("--julia-threads", type=int, default=1)
         parser.add_argument("--samples", type=int, default=1)
         parser.add_argument("--cold-only", action="store_true", help="time one call including compilation")
         parser.add_argument("--verify-only", action="store_true", help="compare full barcodes and ordered Julia locations")
         opts = parser.parse_args()
-        if opts.samples < 1:
-            parser.error("request at least one measured call per block")
+        if opts.samples < 1 or opts.julia_threads < 1:
+            parser.error("request at least one measured call per block and one Julia thread")
         if opts.verify_only:
             verify(opts)
         else:

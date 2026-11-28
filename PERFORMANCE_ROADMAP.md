@@ -1301,6 +1301,62 @@ The fast backend tests passed on Julia 1.10.10 and 1.12.5.
 [Timing samples and exact checks](docs/maintenance/2026-11-27-cubical-sorted-pairs-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#sort-ranked-pairs-before-constructing-intervals)
 
+#### Compact square ranks on byte-valued volumes
+
+The packed H₁ backend now gives each eligible square one Int32 rank
+slot. A bitset and a prefix count map cubemap positions into those
+slots. The square order stays the same. The packed projection also
+reserves pivot capacity from the number of columns. The primal and
+dual forests test each axis directly and preserve the same local
+pairing order and tie rules.
+
+On Bonsai, the rank-preparation probe ordered 4,145,153 squares.
+Projection retained 706,978 pivots for 456,851 columns. Measured
+allocation in rank preparation fell from 49.74 MB to 34.72 MB
+in the isolated bitset experiment. In the complete first call,
+managed allocation fell from 190.28 MB to 171.11 MB.
+
+| Volume | Previous first call and peak RSS | Compact first call and peak RSS | FlashCubical first call and peak RSS |
+|---|---:|---:|---:|
+| Bonsai 128³ | 0.529 s, 549 MiB | 0.517 s, 536 MiB | 0.424 s, 271 MiB |
+| Quantized 160³ | 2.885 s, 919 MiB | 2.927 s, 891 MiB | 3.533 s, 573 MiB |
+| Uniform 208³ | 7.628 s, 1,423 MiB | 7.611 s, 1,422 MiB | 8.906 s, 1,226 MiB |
+
+These medians use six fresh-process blocks pinned to one core with
+the Julia package caches already built. They compare `10d26c0` with
+`9a1fb8d`. The 160³ control takes
+42 ms longer than the previous Julia revision and saves
+28 MiB of peak RSS. Its whole process took 4.140 s compared with
+3.621 s in FlashCubical. On uniform 208³ the complete processes took
+8.831 s and 9.000 s, respectively. On Bonsai the Julia import
+took about 0.81 s and the whole process took 1.692 s versus
+0.510 s in FlashCubical.
+
+The first implementation also used the compact rank table with two
+Julia workers. On warmed Bonsai it added about 5% to the call time.
+Revision `eeadb56` uses direct rank indexing when row assembly runs
+in parallel and retains the compact table for serial execution.
+With CPUs 12 and 14 available to every process, the new six-block
+Bonsai medians were 340 ms before, 341 ms after, and 413 ms for
+FlashCubical. Julia was faster than FlashCubical in all six blocks.
+The 48,222 intervals and the ordered Julia cell locations matched
+with both thread counts.
+
+In the one-core rerun with `eeadb56`, the Bonsai first call fell
+from 0.544 s to 0.523 s and peak RSS fell from 546 MiB to 537 MiB.
+FlashCubical took 0.436 s for the first call and 0.525 s for the
+process compared with Julia's 1.714 s process. On the quantized
+160³ volume the first-call medians were 2.964 s before, 2.980 s
+after, and 3.600 s in FlashCubical. The Julia peak fell from 919 to
+909 MiB. The paired time interval for the two Julia revisions
+included equality. Exact checks on all four volumes covered
+10,973,195 intervals. The fast backend tests passed on Julia
+1.10.10 and 1.12.5.
+
+[Timing, memory and exact output checks](docs/maintenance/2026-11-27-cubical-sparse-ranks-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#compact-square-ranks-on-byte-valued-volumes) ·
+[FlashCubical paper](https://arxiv.org/html/2606.04801v1)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
@@ -1940,7 +1996,7 @@ and minimum cluster sizes. The full TDAmapper package tests passed.
 
 ### Next engineering targets
 
-1. **Reduce memory on medium volumes and startup cost on real data.** The 208³ run with sorted pairs finished in 8.61 s versus 8.98 s for FlashCubical and peaked at 1.34 GiB versus 1.20 GiB. Bonsai 128³ took 1.65 s versus 0.52 s for the whole process and 0.46 s versus 0.43 s for the first call. Profile the rank workspace on medium volumes, measure startup separately, and test residual-size dispatch on additional volumes. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
+1. **Reduce memory on medium volumes and startup cost on real data.** Bonsai 128³ ran in 341 ms in Julia and 413 ms in FlashCubical with two cores available and both processes warmed. The first-call process on one core took 1.714 s in Julia and 0.525 s in FlashCubical. Profile the Julia package image and import path, and reduce the live middle-dimensional workspace on medium continuous volumes. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
 2. **Improve end-to-end Rips time across graph sizes.** O(3) through 12,288 points and the larger sphere retain a lead in the counterbalanced runs. The phase probe attributes most backward sweep time to the initial witness search, later ranks, and grade shifts. Compare pass limits using the surviving edge counts and clique work. Include new seeds and track cold calls and peak RSS alongside timing. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance)
 3. **Choose exact Rips backends from graph structure.** Sweep radius, density, dimension, and connected-component sizes on held-out inputs. Use indexed graph construction where eligible, packed collapse where its quadratic neighborhood storage pays off, and sparse adjacency otherwise. Compare RedZeD active enumeration for H₁ and Dory's batched reduction for large sparse H₂. Include precomputed graphs, duplicate points, tied and cutoff grades, odd fields, and representative-producing calls before promoting any default. [RedZeD](https://arxiv.org/abs/2606.06310) · [Dory](https://pmc.ncbi.nlm.nih.gov/articles/PMC11105796/)
 4. **Measure GPU crossovers end to end.** Compare dense Rips against Ripser++, which reports up to 30× over original Ripser using GPU apparent-pair discovery. For cubical PH, benchmark cuCube on large 2D inputs and TopoGPU on matching 3D top-cell filtrations. TopoGPU reports a 53.2× average over CubicalRipser on RTX 4080 workloads. Record both resident-device time and host-to-host time, including transfers, synchronization, and peak VRAM. [Ripser++ paper](https://arxiv.org/abs/2003.07989) · [cuCube paper](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESA.2026.5) · [TopoGPU paper](https://arxiv.org/abs/2610.10959)

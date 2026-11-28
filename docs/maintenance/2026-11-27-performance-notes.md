@@ -4,7 +4,7 @@ A campanha de 26 e 27 de novembro melhorou a persistência exata em nuvens de po
 
 ## Resultados das mudanças integradas
 
-Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com Julia 1.12.5. Cada linha usa a entrada e o protocolo da rodada indicada. As linhas cúbicas 3D medem o processo inteiro, enquanto as linhas de Rips, cúbica 2D e Alpha medem chamadas com o processo aquecido.
+Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com Julia 1.12.5. Cada linha usa a entrada e o protocolo da rodada indicada. As linhas cúbicas 3D medem o processo inteiro quando a coluna de entrada indica um volume uniforme. As linhas de Bonsai, Rips, cúbica 2D e Alpha medem chamadas com o processo aquecido.
 
 | Operação e entrada | Julia anterior | Julia otimizado | Concorrente na mesma rodada | Amostras e verificações |
 |---|---:|---:|---:|---|
@@ -12,6 +12,7 @@ Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com 
 | Cúbica H₀–H₁, Lena ampliada a 2048² | 133,39 ms | **108,01 ms** | FlashCubical 182,40 ms | [Cúbica 2D](2026-11-26-cubical-results.jsonl) |
 | Cúbica H₀–H₂, volume uniforme 208³ | 8,94 s e 1,51 GiB | **8,61 s e 1,34 GiB** | FlashCubical 8,98 s e 1,20 GiB | [Cúbica 3D](2026-11-27-cubical-sorted-pairs-results.jsonl) |
 | Cúbica H₀–H₂, volume uniforme 256³ | 17,76 s e 2,13 GiB | **17,30 s e 2,14 GiB** | FlashCubical 19,78 s e 2,20 GiB | [Cúbica 3D](2026-11-27-cubical-sorted-pairs-results.jsonl) |
+| Cúbica H₀–H₂, Bonsai 128³ aquecido, dois núcleos | 340 ms | **341 ms** | FlashCubical 413 ms | [Ranks cúbicos](2026-11-27-cubical-sparse-ranks-results.jsonl) |
 | Alpha H₀–H₂, Dragon com 2.000 pontos | 48,59 ms | **44,15 ms** | GUDHI safe 58,65 ms | [Alpha](2026-11-26-alpha-results.jsonl#L19) |
 | Distância bottleneck exata, 1.024 intervalos por lado | 7,543 s | **6,35 ms** | GUDHI exato 376,8 ms | [Bottleneck](2026-11-26-bottleneck-results.jsonl) |
 | Matching bottleneck exato, 4.096 intervalos por lado | — | **131,7 ms** | Oineus 1,886 s | [Matching bottleneck](2026-11-26-bottleneck-results.jsonl#L25) |
@@ -29,6 +30,7 @@ Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com 
 
 - **Rips.** O colapso em ordem inversa usa vizinhanças compactadas, ordenação por chaves inteiras e interseções vetorizadas. No O(3) maior, 12 chamadas por implementação em seis blocos com dois núcleos retornaram os mesmos 22.037 intervalos. O intervalo de 95% da razão de tempo Julia/Perseus ficou entre 0,595 e 0,678. Na comparação entre as duas versões Julia, o intervalo de 95% incluiu 1. [Protocolo e resultados de Rips](../../PERFORMANCE_ROADMAP.md#vectorized-scan-of-later-common-neighbors)
 - **Cúbica.** As varreduras locais em 2D reduzem eventos de ordenação. Em 3D, a redução usa ranks exatos, reserva pivôs para linhas ativas, compacta caudas com máscaras de byte e ordena os registros antes de construir os intervalos com localização. As duas versões Julia preservaram a ordem dos 6.145.975 intervalos em 256³ e todas as localizações de nascimento e morte. Em 208³, o pico mediano caiu 175 MiB. O FlashCubical mantém vantagem de memória em 208³ e levou 0,52 s no Bonsai 128³, contra 1,65 s de Julia na rodada de validação dos pivôs compactos. [Validação dos pivôs compactos](2026-11-27-cubical-compact-validation-results.jsonl) · [Validação dos registros ordenados](2026-11-27-cubical-sorted-pairs-results.jsonl)
+- **Ranks cúbicos em volumes quantizados.** Um bitset mapeia os quadrados ativos para os ranks de H₁ no caminho de um núcleo. No Bonsai, as alocações da preparação dos ranks passaram de 49,74 para 34,72 MB. O caminho paralelo usa indexação direta para manter a velocidade da versão anterior. O Bonsai aquecido terminou antes do FlashCubical nos seis blocos com dois núcleos disponíveis. As verificações em quatro volumes totalizaram 10.973.195 intervalos, com os mesmos barcodes e localizações ordenadas em Julia. [Comparação por núcleo, memória e inicialização](../../PERFORMANCE_ROADMAP.md#compact-square-ranks-on-byte-valued-volumes)
 - **Alpha.** Predicados diádicos exatos corrigiram a triangulação de entradas degeneradas. A grade 5×5×5 passou a retornar 64 intervalos finitos e nenhum essencial em H₂, em concordância com o GUDHI. As 135 combinações de entrada e limiar conferiram após filtrar intervalos do tamanho do erro de arredondamento. [Verificação de degenerescências](2026-11-26-alpha-results.jsonl#L19)
 - **Matching.** Bottleneck usa busca geométrica com memória linear. Wasserstein usa atribuição retangular, fluxo convexo ordenado ou atribuição esparsa, conforme a entrada. Os tempos de W₁ na tabela são por matching completo, em lotes de 64 chamadas para O(3) e 24 para Bonsai. Na replicação O(3) com 262.144 × 393.216 intervalos, o W₁ completo levou 55,1 ms, com custo exatamente 32 vezes o original. [Lotes e verificações de custo](2026-11-27-wasserstein-ordered-results.jsonl) · [Atribuição esparsa](2026-11-27-wasserstein-sparse-results.jsonl)
 - **Primeira execução.** Com o cache nativo já construído, a primeira chamada cúbica em 96³ caiu de 16,50 s para 0,81 s. Construir o cache levou 54 s na máquina de teste, e seu tamanho subiu de 3,1 para 40,9 MiB. Carregar ScientificTypes por extensão reduziu a mediana de importação de TDAPersistenceDiagrams de 0,66 s para 0,27 s. [Primeira chamada](2026-11-27-precompile-cold-results.jsonl) · [Importação](2026-11-27-cubical-memory-and-startup-results.jsonl)
@@ -55,7 +57,7 @@ A validação seguinte completou os seis blocos em 208³, 256³ e Bonsai 128³. 
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
-| TDARipserer.jl | `68d0e9d`, `10d26c0` | Rips exato, cúbica, Alpha e redução da memória cúbica 3D |
+| TDARipserer.jl | `68d0e9d`, `10d26c0`, `9a1fb8d`, `eeadb56` | Rips exato, cúbica, Alpha e redução da memória cúbica 3D |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | MetricSpaces.jl | `d4bcefa`, `c05a2fd`, `230f599`, `735bab7` | Curvas de Euler, estimativas euclidianas de densidade e conversão direta de coordenadas |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |

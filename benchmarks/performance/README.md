@@ -821,6 +821,50 @@ above. Repeat the compact validation commands for `uniform208` and
 `uniform256` with `BEFORE_SORTED_PAIRS` as the previous project and CPU 12.
 Run the verifier separately from the timings.
 
+#### Compact square ranks on byte-valued volumes
+
+Use TDARipserer `10d26c0` in `BEFORE_CUBICAL_SPARSE_RANKS` and
+`9a1fb8d` in the optimized project for the initial comparison.
+Build both package caches first.
+Use the same Bonsai and uniform inputs as the compact validation. For
+the additional byte-valued control, generate integer grades in a
+Float64 volume using NumPy 2.4.6.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+volume = np.random.default_rng(631215).integers(0, 256, 160**3, dtype=np.uint8)
+volume.astype("<f8").tofile(Path(sys.argv[1]) / "quantized160.bin")
+PY
+
+for case in 'bonsai128 128 48222' 'quantized160 160 1485218' 'uniform208 208 3293780'; do
+    read -r fixture side intervals <<EOF
+$case
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --cpu 10 --previous-project "$BEFORE_CUBICAL_SPARSE_RANKS" --cold-only \
+        >"$OUT/sparse-ranks-$fixture.jsonl"
+done
+```
+
+Repeat the three cases with `--verify-only`. Include the `uniform256`
+fixture with 6,145,975 intervals in the verification.
+For Bonsai throughput, replace `--cold-only` with `--samples 2`; the
+runner drops the two warmup calls in each worker. Run this command first
+on CPU 10 and again with `--cpu 12,14 --julia-threads 2`.
+Both Julia revisions use two workers in the latter run and the
+FlashCubical process has the same two cores available. Repeat verification
+with these settings to check the threaded Julia locations.
+
+For the final dispatch, use `eeadb56` in the optimized project.
+Repeat the two-core warm Bonsai run and the one-core first-call
+runs on Bonsai and the quantized 160³ cube. Verify the outputs of
+all four volumes again.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)
