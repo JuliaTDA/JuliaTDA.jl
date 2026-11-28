@@ -898,8 +898,8 @@ python "$B/compare_tomato.py" grid 512 "$OUT" --cpu 28 --batch 3 \
 Use separate Julia projects with ToMATo at `0667953` and MetricSpaces at
 `d4bcefa` for `BEFORE_TOMATO_PIPELINE`, and ToMATo at `2e45ea9` and
 MetricSpaces at `c05a2fd` for the optimized project. Both resolve
-NearestNeighbors 0.4.29. Use NumPy 2.5.5, SciPy 1.18.1, and GUDHI 3.13.0
-for the Python comparison.
+NearestNeighbors 0.4.29. Use Python 3.12 with NumPy 2.5.5, SciPy 1.18.1,
+and GUDHI 3.13.0.
 
 The runner measures from in-memory coordinates through the full
 unrestricted fit on an uncapped radius graph. SciPy shares one tree
@@ -957,6 +957,42 @@ last point vector and divide elapsed time and allocated bytes by 96.
 Alternate the two Julia project orders over six blocks. The point-cloud
 runner times the already materialized points. Its process RSS includes the
 earlier coordinate conversion.
+
+### ToMATo shared radius neighborhoods
+
+Prepare `BEFORE_TOMATO_SHARED` with ToMATo `071bcb5` and MetricSpaces
+`230f599`. The optimized project uses ToMATo `07f316a` and MetricSpaces
+`735bab7`. Use the same versions of NearestNeighbors, SciPy, NumPy and
+GUDHI as in the preceding point-cloud benchmarks.
+
+The `--combined` flag uses `proximity_graph_and_density` in the optimized
+Julia project. It reports one geometry duration for graph construction
+and density estimation in each implementation. The sparse cloud checks
+the case where too few radius neighbors justify sharing. The other four
+clouds match the radius-grid fixtures.
+
+```sh
+for spec in \
+    'million2d 1048576 2 .00239 uniform 963211' \
+    'uniform3d 262144 3 .024 uniform 198653' \
+    'islands2d 131072 2 .0017 islands 411937' \
+    'sparse2d 262144 2 .0018 uniform 295701' \
+    'large2d 524288 2 .00338 uniform 707089'; do
+    read -r name points dimensions radius fixture seed <<EOF
+$spec
+EOF
+    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/shared-$name" \
+        --previous-project "$BEFORE_TOMATO_SHARED" --cpu 10 --fixture "$fixture" \
+        --seed "$seed" --combined >"$OUT/shared-$name.jsonl"
+done
+```
+
+For the finite-cutoff check, use the prepared `islands2d` and `uniform3d`
+fixtures, the same radius adjacency and the same stable density ranks.
+Compare `tomato(points, graph, ranks, cutoff)` to labels from the fitted
+GUDHI `Tomato` after setting `merge_threshold_` to each cutoff. Use
+0.5, 5.5, 20.5, 100.5, 500.5, 5000.5, 50000.5 and Inf. Canonicalize
+labels by the smallest vertex ID per group before comparing partitions.
 
 ## Mapper with fixed lens intervals
 

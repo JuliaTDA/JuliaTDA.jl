@@ -23,11 +23,16 @@ using ToMATo.MetricSpaces: EuclideanSpace
 
 const STAGES = ("graph", "density", "ranks", "clustering")
 
-function pipeline(points, radius, k, timings)
+function pipeline(points, radius, k, timings, combined)
     start = time_ns()
-    graph = proximity_graph(points, radius; min_k_ball=0, max_k_ball=length(points))
-    graph_done = time_ns()
-    density = ToMATo.knn_density(points; k)
+    if combined
+        graph, density = ToMATo.proximity_graph_and_density(points, radius; k)
+        graph_done = start # The driver reports the sum for the combined geometry stage.
+    else
+        graph = proximity_graph(points, radius; min_k_ball=0, max_k_ball=length(points))
+        graph_done = time_ns()
+        density = ToMATo.knn_density(points; k)
+    end
     density_done = time_ns()
     ranks = Vector{Float64}(undef, length(points))
     for (rank, i) in enumerate(sortperm(density))
@@ -43,15 +48,15 @@ function pipeline(points, radius, k, timings)
     return graph, density, labels, modes
 end
 
-function run(path, dimensions, n, radius, k, batch)
+function run(path, dimensions, n, radius, k, batch, combined)
     points = EuclideanSpace(read!(path, Matrix{Float64}(undef, dimensions, n)))
     timings = zeros(length(STAGES))
-    pipeline(points, radius, k, timings)
+    pipeline(points, radius, k, timings, combined)
     fill!(timings, 0)
     sample = @timed begin
-        result = pipeline(points, radius, k, timings)
+        result = pipeline(points, radius, k, timings, combined)
         for _ in 2:batch
-            result = pipeline(points, radius, k, timings)
+            result = pipeline(points, radius, k, timings, combined)
         end
         result
     end
@@ -79,7 +84,7 @@ function run(path, dimensions, n, radius, k, batch)
 end
 
 run(ARGS[1], parse(Int, ARGS[2]), parse(Int, ARGS[3]), parse(Float64, ARGS[4]),
-    parse(Int, ARGS[5]), parse(Int, ARGS[6]))
+    parse(Int, ARGS[5]), parse(Int, ARGS[6]), ARGS[7] == "combined")
 '''
 
 STAGES = ("graph", "density", "ranks", "clustering")
@@ -161,22 +166,25 @@ def compare(args):
                    str(args.radius), str(args.k), str(args.batch)]
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
 
-    def julia(project):
+    def julia(project, combined=False):
         return ["julia", "--startup-file=no", "-t1", f"--project={project.resolve()}",
-                "-e", JULIA_WORKER, *worker_args]
+                "-e", JULIA_WORKER, *worker_args, "combined" if combined else "separate"]
 
     commands = {
         "previous": julia(args.previous_project),
-        "optimized": julia(args.julia_project),
+        "optimized": julia(args.julia_project, args.combined),
         "scipy_gudhi": [sys.executable, __file__, "--peer-worker", *worker_args],
     }
-    observations = {arm: {stage: [] for stage in ("total", *STAGES)} for arm in commands}
+    stages = ("graph_and_density", "ranks", "clustering") if args.combined else STAGES
+    observations = {arm: {stage: [] for stage in ("total", *stages)} for arm in commands}
     checksums = ("graph_sha256", "density_sha256", "partition_sha256", "merge_diagram_sha256")
     expected = None
     fixture = {"fixture": args.fixture, "points": args.points, "dimensions": args.dimensions,
                "seed": args.seed, "input_sha256": sha256(points).hexdigest(),
                "radius": args.radius, "k": args.k, "batch": args.batch,
                "cpu_affinity": args.cpu, "numpy": version("numpy")}
+    if args.combined:
+        fixture["optimized_geometry"] = "combined"
     for block, order in enumerate(permutations(commands), start=1):
         for arm in order:
             stdout = subprocess.check_output(["taskset", "-c", args.cpu, *commands[arm]], env=env, text=True)
@@ -188,8 +196,11 @@ def compare(args):
                 expected = signature
             elif signature != expected:
                 raise RuntimeError(f"output differs for {arm} in block {block}: {signature} vs {expected}")
+            durations = (float(graph) + float(density), ranks, clustering) if args.combined else (
+                graph, density, ranks, clustering
+            )
             timings = {stage: float(seconds) / args.batch for stage, seconds in
-                       zip(("total", *STAGES), (total, graph, density, ranks, clustering), strict=True)}
+                       zip(("total", *stages), (total, *durations), strict=True)}
             for stage, seconds in timings.items():
                 observations[arm][stage].append(seconds)
             print(json.dumps({
@@ -223,6 +234,8 @@ if __name__ == "__main__":
         parser.add_argument("--seed", type=int, default=20261127)
         parser.add_argument("--cpu", default="10")
         parser.add_argument("--batch", type=int, default=1)
+        parser.add_argument("--combined", action="store_true",
+                            help="benchmark the optimized Julia graph and density together")
         args = parser.parse_args()
         if not 1 <= args.k <= args.points or args.batch < 1 or not np.isfinite(args.radius) or args.radius < 0:
             parser.error("require 1 <= k <= points, a positive batch size and a finite nonnegative radius")

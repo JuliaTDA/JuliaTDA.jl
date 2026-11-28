@@ -1658,6 +1658,51 @@ Julia 1.10.10 with NearestNeighbors 0.4.22.
 [Raw timings, memory and output hashes](docs/maintenance/2026-11-27-tomato-grid-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#tomato-radius-grid-memory-comparison)
 
+#### Shared radius neighborhoods for density estimation
+
+`proximity_graph_and_density` returns the uncapped radius graph and
+the inverse k-th-neighbor densities. It selects the k-th distance from
+the radius neighbors where the rank can be determined, traversing points
+in spatial cell order when available. Queries that lack enough neighbors
+or have different distances close to the k-th rank use the existing
+indexed distance estimator. Both routes use the same compiled Float64
+Euclidean distance calculation.
+
+| Cloud | Separate Julia geometry | Shared Julia geometry | Separate Julia workflow | Shared Julia workflow | SciPy and GUDHI workflow |
+|---|---:|---:|---:|---:|---:|
+| Uniform 2D, 1,048,576 points | 1.920 s | **1.449 s** | 2.695 s | **2.057 s** | 4.313 s |
+| Uniform 2D, 524,288 points | 0.793 s | **0.651 s** | 1.135 s | **0.944 s** | 1.957 s |
+| Uniform 3D, 262,144 points | 0.630 s | **0.335 s** | 0.739 s | **0.431 s** | 1.167 s |
+| Separated 2D clouds, 131,072 points | 0.174 s | **0.123 s** | 0.246 s | **0.168 s** | 0.426 s |
+| Sparse 2D, 262,144 points | 0.308 s | 0.304 s | 0.456 s | **0.378 s** | 0.585 s |
+
+Geometry includes graph construction and density estimation. The full
+workflow uses unrestricted clustering with the same stable density ranks.
+Every trial compares the complete graph, raw densities, partition up to
+labels, and rank-based merge diagram. The sparse cloud uses the
+standalone density estimator, with similar geometry times in the two
+Julia versions. The shared workflow beat SciPy and GUDHI in all 30
+blocks. The shortest timed call was 163 ms. Peak worker RSS on the
+million-point cloud was 999 MiB for separate Julia, 889 MiB for shared
+Julia, and 1,245 MiB for SciPy and GUDHI. On the 3D fixture those peaks
+were 604, 613, and 311 MiB.
+
+Tests cover equal or nearly equal distances, duplicate points, radius
+cutoffs, several coordinate scales, Float32 and Float64, and sparse
+neighborhoods. The ToMATo and MetricSpaces suites passed on Julia 1.12.5,
+and the ToMATo suite passed on Julia 1.10.10 with NearestNeighbors 0.4.22.
+The 262,144-point 3D fixture also matched with four Julia threads at
+prominence cutoffs 0, 5, and Inf. All 36 standalone density hashes matched
+the previous code in the sampled Float32 and Float64 workloads.
+
+A separate comparison with GUDHI checked seven finite cutoffs and Inf on
+the 3D and separated-cloud fixtures using the same density ranks. Both
+packages assigned the same number of groups at every cutoff. At
+50,000.5, cluster membership differed on both fixtures. The remaining
+partitions matched, up to label numbering.
+[Raw timings and output hashes](docs/maintenance/2026-11-27-tomato-shared-density-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#tomato-shared-radius-neighborhoods)
+
 ### Mapper with fixed lens intervals
 
 An ordered interval cover finds the range of matching intervals by searching
@@ -1737,7 +1782,7 @@ and minimum cluster sizes. The full TDAmapper package tests passed.
 2. **Improve end-to-end Rips time across graph sizes.** O(3) through 12,288 points and the larger sphere retain a lead in the counterbalanced runs. The phase probe attributes most backward sweep time to the initial witness search, later ranks, and grade shifts. Compare pass limits using the surviving edge counts and clique work. Include new seeds and track cold calls and peak RSS alongside timing. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance)
 3. **Choose exact Rips backends from graph structure.** Sweep radius, density, dimension, and connected-component sizes on held-out inputs. Use indexed graph construction where eligible, packed collapse where its quadratic neighborhood storage pays off, and sparse adjacency otherwise. Compare RedZeD active enumeration for H₁ and Dory's batched reduction for large sparse H₂. Include precomputed graphs, duplicate points, tied and cutoff grades, odd fields, and representative-producing calls before promoting any default. [RedZeD](https://arxiv.org/abs/2606.06310) · [Dory](https://pmc.ncbi.nlm.nih.gov/articles/PMC11105796/)
 4. **Measure GPU crossovers end to end.** Compare dense Rips against Ripser++, which reports up to 30× over original Ripser using GPU apparent-pair discovery. For cubical PH, benchmark cuCube on large 2D inputs and TopoGPU on matching 3D top-cell filtrations. TopoGPU reports a 53.2× average over CubicalRipser on RTX 4080 workloads. Record both resident-device time and host-to-host time, including transfers, synchronization, and peak VRAM. [Ripser++ paper](https://arxiv.org/abs/2003.07989) · [cuCube paper](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESA.2026.5) · [TopoGPU paper](https://arxiv.org/abs/2610.10959)
-5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Compare density-refined Mapper against giotto-tda and extend the fixtures to include lens computation. Measure reuse of radius neighbors for ToMATo density estimation, reduce process memory on smaller clouds, and compare equivalent finite-cutoff partitions. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Compare density-refined Mapper against giotto-tda and extend the fixtures to include lens computation. Reduce ToMATo process memory on smaller clouds. Characterize finite-cutoff membership differences with GUDHI and benchmark cutoffs with verified equivalent partitions. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
 
 Additional release baselines include TamerOp's Julia Rips and cubical engines. Its benchmarks report workload-dependent results against C++ Ripser and a 2.18× aggregate advantage over CubicalRipser across 48 image and volume requests. Keep direct peer results and published figures attached to their own fixtures and hardware. A release comparison should use reserved fixtures and report passes, failures, throughput, cold latency, and peak memory alongside warmed wall time. [TamerOp Rips benchmarks](https://www.tamerop.com/benchmarks/ripser_cpp.html) · [TamerOp cubical benchmarks](https://www.tamerop.com/benchmarks/cubicalripser.html)
 
