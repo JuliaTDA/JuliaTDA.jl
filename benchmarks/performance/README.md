@@ -1083,6 +1083,55 @@ each arm. Use one series of six original calls and 32 series of six
 prepared calls per block. Build the graph and prepare the model
 before timing.
 
+### Direct ToMATo preparation from coordinates
+
+Use a reference project at ToMATo `c306493` and an optimized project
+at `c5c7398`. Both resolve MetricSpaces `735bab7`. Build both Julia
+package caches by loading ToMATo before starting the measurements.
+
+```sh
+for spec in \
+    'uniform3d 262144 3 .024 uniform 198653' \
+    'islands2d 131072 2 .0017 islands 411937' \
+    'large2d 524288 2 .00338 uniform 707089' \
+    'million2d 1048576 2 .00239 uniform 963211'; do
+    read -r name points dimensions radius fixture seed <<EOF
+$spec
+EOF
+    python "$B/compare_tomato_preparation.py" "$points" "$dimensions" "$radius" "$OUT/direct-$name" \
+        --previous-project "$BEFORE_TOMATO_DIRECT" --cpu 10 --fixture "$fixture" --seed "$seed" \
+        >"$OUT/direct-$name-warm.jsonl"
+    if [ "$name" != large2d ]; then
+        python "$B/compare_tomato_preparation.py" "$points" "$dimensions" "$radius" "$OUT/direct-$name" \
+            --previous-project "$BEFORE_TOMATO_DIRECT" --cpu 10 --fixture "$fixture" --seed "$seed" \
+            --cold >"$OUT/direct-$name-cold.jsonl"
+    fi
+done
+```
+
+The warmed comparison uses the same clouds, ranks and six cutoffs as
+the repeated-cut benchmark. Each worker runs one workflow before
+timing. Both Julia arms use the same rank conversion. The previous
+arm constructs and consumes a `SimpleGraph`; the compact arm prepares
+directly from coordinates. The Julia-only cold run measures the first
+workflow after importing the package, with raw densities and cutoffs
+of 0, 1, 2, 4, 8 and 16. Each arm runs in a new process in both modes.
+Peak RSS includes package loading and any warmup. Each elapsed workflow
+starts from the coordinates in memory and ends after the six cuts.
+
+For the adjacency probe, load the generated `points.bin` into
+`EuclideanSpace`. Compare `proximity_graph_and_density(X, radius)`
+with `ToMATo._proximity_graph_and_density(X, radius, 10,
+ToMATo._proximity_compact_grid_graph)`. Check every neighbor list
+and the complete density vector, then record `Base.summarysize` for
+each graph. The recorded probe used four Julia threads.
+
+For the package-cache probe, time
+`Base.compilecache(Base.identify_package("ToMATo"))` for each
+project on CPU 24 with a fresh first depot and a shared depot
+containing the dependency caches. Sum the sizes of the `.ji`
+and `.so` files in each fresh ToMATo cache.
+
 ## Mapper with fixed lens intervals
 
 Use a baseline Julia environment that resolves TDAmapper at `33320ec`
