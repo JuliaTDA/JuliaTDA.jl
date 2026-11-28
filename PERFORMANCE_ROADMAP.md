@@ -1457,6 +1457,37 @@ their serial signatures. The fast backend suites passed on Julia
 [Timing, memory and exact output checks](docs/maintenance/2026-11-28-cubical-workspace-reuse-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#reusing-workspace-on-smaller-ranked-volumes)
 
+#### Reusing the packed cubemap between calls
+
+Ranked computations with at least 8,192 vertices and at most 2²¹ cubemap cells
+can reuse a temporary `UInt32` cubemap across calls of the same shape. The
+process retains one buffer of up to 8 MiB. A task removes the buffer from the
+slot while it is in use and overwrites every grade before reduction. Returned
+filtrations own their rank maps separately.
+
+| Float64 input | `f2292e7` per call | Reused cubemap per call | FlashCubical per call | Previous Julia allocation | Reused cubemap allocation |
+|---|---:|---:|---:|---:|---:|
+| Uniform 46³ | 64.2 ms | 51.8 ms | 50.0 ms | 18.84 MB | 15.83 MB |
+| Normalized Bonsai 64³ | 77.5 ms | **52.1 ms** | 56.5 ms | 21.62 MB | 13.42 MB |
+| Uniform 128³ | 1.448 s | **1.448 s** | 1.858 s | 420.57 MB | 420.57 MB |
+
+Every comparison ran on one core in six fresh processes per arm, one block
+per execution order. The shortest timed batch took 394 ms. Julia finished
+first in all six Bonsai 64³ blocks. The paired bootstrap 95% interval for the
+Julia-to-FlashCubical time ratio was 0.916 to 0.943. Per-call Julia GC time
+on that input fell from 34.8 to 10.9 ms. Peak RSS was 459 MiB for Julia and
+72 MiB for FlashCubical. On uniform 46³, FlashCubical finished first in all
+six blocks. On uniform 128³, which exceeds the buffer cap, the paired
+bootstrap 95% interval between the two Julia revisions was 0.983 to 1.014.
+
+The two Julia revisions matched FlashCubical on all 809,149 intervals from
+the three fixtures and yielded identical ordered birth and death cell locations.
+All 42 fast backend test sets passed on Julia 1.12.5 and 1.10.10, including
+sequential and concurrent calls on different inputs of the same shape.
+
+[Timing, allocations, RSS and output verification](docs/maintenance/2026-11-28-cubical-packed-scratch-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#reusing-the-packed-cubemap-between-calls)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron

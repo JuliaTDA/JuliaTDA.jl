@@ -983,6 +983,31 @@ Run the verification with the same affinity and Julia thread count.
 FlashCubical gets the same two cores under its default worker
 configuration.
 
+#### Reusing the packed cubemap between calls
+
+Set `BEFORE_CUBICAL_SCRATCH` to the project resolved at TDARipserer `f2292e7`.
+Set `AFTER_CUBICAL_SCRATCH` to the project resolved at `8c04d95`.
+Reuse the same three Float64 inputs and build both package caches.
+
+```sh
+for case in 'float46 46 34857 8' 'bonsai64-normalized 64 10912 8' 'float128 128 763380 2'; do
+    read -r fixture side intervals samples <<EOF
+$case
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --previous-project "$BEFORE_CUBICAL_SCRATCH" --julia-project "$AFTER_CUBICAL_SCRATCH" \
+        --cpu 10 --samples "$samples" >"$OUT/cubical-scratch-$fixture.jsonl"
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --previous-project "$BEFORE_CUBICAL_SCRATCH" --julia-project "$AFTER_CUBICAL_SCRATCH" \
+        --cpu 10 --verify-only >"$OUT/cubical-scratch-$fixture-verified.jsonl"
+done
+```
+
+For every worker, average the timed calls after the two warmups. Report the
+median across the six blocks for time, allocated bytes and GC time. For the
+paired time ratios, divide the optimized average by the comparison average in
+each block and bootstrap their median by resampling the six paired blocks.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)
