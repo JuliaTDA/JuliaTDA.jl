@@ -893,6 +893,41 @@ python "$B/compare_tomato.py" grid 512 "$OUT" --cpu 28 --batch 3 \
     >"$OUT/tomato-grid512.jsonl"
 ```
 
+## ToMATo from point clouds
+
+Use separate Julia projects with ToMATo at `0667953` and MetricSpaces at
+`d4bcefa` for `BEFORE_TOMATO_PIPELINE`, and ToMATo at `2e45ea9` and
+MetricSpaces at `c05a2fd` for the optimized project. Both resolve
+NearestNeighbors 0.4.29. Use NumPy 2.5.5, SciPy 1.18.1, and GUDHI 3.13.0
+for the Python comparison.
+
+The runner measures from in-memory coordinates through the full
+unrestricted fit on an uncapped radius graph. SciPy shares one tree
+between `query_ball_tree` and the tenth-neighbor query. Both pipelines use
+the inverse tenth-neighbor distance with the same stabilizer. Before
+clustering, both replace densities with stable ordinal ranks to agree on
+how to order equal weights. The runner hashes the raw densities, the
+complete adjacency, the partition up to labels, and the complete merge
+diagram in ranks. Worker peak RSS includes loading and warming the
+implementation and excludes the verification step.
+[SciPy radius search](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.query_ball_tree.html) ·
+[GUDHI manual graphs and weights](https://gudhi.inria.fr/python/latest/clustering.html)
+
+```sh
+for spec in \
+    'uniform2d 262144 2 .00475 uniform 312911' \
+    'uniform3d 262144 3 .024 uniform 198653' \
+    'islands2d 131072 2 .0017 islands 411937' \
+    'large2d 524288 2 .00338 uniform 707089'; do
+    read -r name points dimensions radius fixture seed <<EOF
+$spec
+EOF
+    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/$name" \
+        --previous-project "$BEFORE_TOMATO_PIPELINE" --cpu 10 --fixture "$fixture" --seed "$seed" \
+        >"$OUT/$name.jsonl"
+done
+```
+
 ## Mapper with fixed lens intervals
 
 Use a baseline Julia environment that resolves TDAmapper at `33320ec`
