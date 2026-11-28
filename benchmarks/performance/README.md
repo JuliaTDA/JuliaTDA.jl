@@ -316,6 +316,30 @@ on CPUs 0 and 2. Compare the CSC column pointers, row indices, and weights
 after each call. The recorded stage probe alternates the storage formats in
 six blocks of ten calls per arm.
 
+### Rank storage on larger components
+
+Set `BEFORE_RIPS_RANK_SCALE` to the project resolved at TDARipserer `2157481`.
+Set `AFTER_RIPS_RANK_SCALE` to the project resolved at `e83acc0`.
+
+```sh
+for run in 'sphere-4096 8 0,2 3' 'o3-4096 5 4,6 6' 'o3-8192 3 8,14 10' \
+           'o3-12288 2 10,12 10'; do
+    read -r fixture samples cpus passes <<EOF
+$run
+EOF
+    python "$B/scale_rips.py" "$OUT/rank-scale-$fixture" --case "$fixture" \
+        --fixture-seed 20261126 --samples-per-block "$samples" --passes "$passes" \
+        --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_RANK_SCALE" \
+        --julia-project "$AFTER_RIPS_RANK_SCALE" >"$OUT/rank-scale-$fixture.jsonl"
+done
+```
+
+For the stage probes, prepare sorted packed edge keys once, then force each
+rank representation in `_backward_component`. Verify the weighted CSC
+matrix after every call. The stage and end-to-end summaries report the
+median of the six block averages. The recorded fixture runs overlapped on
+disjoint core pairs during the earlier blocks.
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.

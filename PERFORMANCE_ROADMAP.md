@@ -551,6 +551,55 @@ and both O(3) cutoffs. All 44 fast backend test sets passed on Julia
 [Stage timings and managed allocations](docs/maintenance/2026-11-28-rips-dense-validation-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#compact-edge-ranks-for-sparse-components)
 
+#### Rank storage on larger components
+
+Compact storage also covers components with at least 2,048 vertices when
+their rank table fits in 16 MiB. The estimate includes the 64-bit masks,
+32-bit offsets, edge ranks in both directions, and the diagonal. The
+mean-degree limit is one sixteenth of the vertex count for isolated
+work. It rises to one seventh when the sweep can process at least two
+large components concurrently. The original mean-degree-32 rule still
+covers sparse components with at least 1,024 vertices.
+
+With sorted edges already available, forcing compact ranks took the
+8,192-point O(3) collapse from 873 to 809 ms and reduced Julia-managed
+allocations from 183.3 to 72.4 MB. At 12,288 points the forced version
+used 147.3 MB instead of 396.8 MB and took 2.441 s instead of 2.183 s.
+The automatic rule selects dense ranks there. At cutoff 0.65 on the
+4,096-point sphere, the compact stage won on CPU IDs 0 and 2 and lost
+on IDs 16 and 18. The low-density branch selects compact ranks for lower
+cutoffs such as 0.4.
+
+| Exact H₀–H₃ over F₂ | Calls per arm | Previous Julia | Current Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| Sphere, 4,096 points, cutoff 0.4 | 48 | 135.1 ms | **113.2 ms** | 288.9 ms |
+| O(3), 4,096 points | 30 | 329.2 ms | 329.6 ms | 557.0 ms |
+| O(3), 8,192 points | 18 | 1.337 s | 1.408 s | 2.685 s |
+| O(3), 12,288 points, Int128 | 12 | 3.738 s | 3.788 s | 5.479 s |
+
+The shortest measured batch on the sphere took 845 ms. The paired 95%
+bootstrap interval for current over previous Julia was 0.798–0.871.
+The 8,192-point run reduced median peak RSS from 1,382 to 1,275 MiB.
+Its paired 95% interval for the Julia time ratio was 0.955–1.097. A
+same-process trial forcing each storage mode on the full pipeline took
+1.432 s with dense ranks and 1.402 s with compact ranks. Its paired
+interval was 0.964–1.062. In all three O(3) comparisons, the paired 95%
+time interval between Julia revisions included 1. Julia finished before
+Perseus in all 24 blocks, and the complete barcodes matched, including
+21,965 intervals on the largest input. Verification between Julia
+revisions matched the weighted collapsed
+graphs and the locations and endpoints of 65,036 intervals across seven
+configurations. All 44 fast backend test sets passed on Julia 1.12.5 and
+1.10.10.
+
+In separate two-core probes at 12,288 points, split validation took 74 ms
+versus 121 ms, and sorting local edge-key lists and merging them took
+145 ms versus 252 ms. The key lists matched exactly. These two algorithms
+were measured in the preparation stage.
+
+[Raw timings, exact checks and exploratory probes](docs/maintenance/2026-11-28-rips-rank-scale-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#rank-storage-on-larger-components)
+
 ### Cubical follow-up
 
 TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.
