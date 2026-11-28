@@ -1,4 +1,4 @@
-"""Compare ToMATo from Euclidean points through unrestricted clustering."""
+"""Compare ToMATo from Euclidean points through clustering."""
 
 import argparse
 from hashlib import sha256
@@ -23,7 +23,7 @@ using ToMATo.MetricSpaces: EuclideanSpace
 
 const STAGES = ("graph", "density", "ranks", "clustering")
 
-function pipeline(points, radius, k, timings, combined)
+function pipeline(points, radius, k, timings, combined, cutoff)
     start = time_ns()
     if combined
         graph, density = ToMATo.proximity_graph_and_density(points, radius; k)
@@ -39,7 +39,7 @@ function pipeline(points, radius, k, timings, combined)
         ranks[i] = rank
     end
     ranks_done = time_ns()
-    labels, modes = tomato(points, graph, ranks)
+    labels, modes = tomato(points, graph, ranks, cutoff)
     clustering_done = time_ns()
     ticks = (start, graph_done, density_done, ranks_done, clustering_done)
     for i in eachindex(STAGES)
@@ -48,15 +48,15 @@ function pipeline(points, radius, k, timings, combined)
     return graph, density, labels, modes
 end
 
-function run(path, dimensions, n, radius, k, batch, combined)
+function run(path, dimensions, n, radius, k, batch, combined, cutoff)
     points = EuclideanSpace(read!(path, Matrix{Float64}(undef, dimensions, n)))
     timings = zeros(length(STAGES))
-    pipeline(points, radius, k, timings, combined)
+    pipeline(points, radius, k, timings, combined, cutoff)
     fill!(timings, 0)
     sample = @timed begin
-        result = pipeline(points, radius, k, timings, combined)
+        result = pipeline(points, radius, k, timings, combined, cutoff)
         for _ in 2:batch
-            result = pipeline(points, radius, k, timings, combined)
+            result = pipeline(points, radius, k, timings, combined, cutoff)
         end
         result
     end
@@ -84,13 +84,13 @@ function run(path, dimensions, n, radius, k, batch, combined)
 end
 
 run(ARGS[1], parse(Int, ARGS[2]), parse(Int, ARGS[3]), parse(Float64, ARGS[4]),
-    parse(Int, ARGS[5]), parse(Int, ARGS[6]), ARGS[7] == "combined")
+    parse(Int, ARGS[5]), parse(Int, ARGS[6]), ARGS[7] == "combined", parse(Float64, ARGS[8]))
 '''
 
 STAGES = ("graph", "density", "ranks", "clustering")
 
 
-def peer_worker(path, dimensions, n, radius, k, batch):
+def peer_worker(path, dimensions, n, radius, k, batch, cutoff):
     from gudhi.clustering.tomato import Tomato
     from scipy.spatial import cKDTree
 
@@ -107,7 +107,7 @@ def peer_worker(path, dimensions, n, radius, k, batch):
         ranks = np.empty(n, dtype=np.float64)
         ranks[np.argsort(density, kind="stable")] = np.arange(1, n + 1)
         ranks_done = perf_counter()
-        result = Tomato(graph_type="manual", density_type="manual", merge_threshold=np.inf).fit(
+        result = Tomato(graph_type="manual", density_type="manual", merge_threshold=cutoff).fit(
             graph, weights=ranks
         )
         clustering_done = perf_counter()
@@ -168,34 +168,46 @@ def compare(args):
 
     def julia(project, combined=False):
         return ["julia", "--startup-file=no", "-t1", f"--project={project.resolve()}",
-                "-e", JULIA_WORKER, *worker_args, "combined" if combined else "separate"]
+                "-e", JULIA_WORKER, *worker_args, "combined" if combined else "separate", str(args.cutoff)]
 
     commands = {
-        "previous": julia(args.previous_project),
-        "optimized": julia(args.julia_project, args.combined),
-        "scipy_gudhi": [sys.executable, __file__, "--peer-worker", *worker_args],
+        "previous": julia(args.previous_project, args.combined == "both"),
+        "optimized": julia(args.julia_project, args.combined is not None),
+        "scipy_gudhi": [sys.executable, __file__, "--peer-worker", *worker_args, str(args.cutoff)],
     }
     stages = ("graph_and_density", "ranks", "clustering") if args.combined else STAGES
     observations = {arm: {stage: [] for stage in ("total", *stages)} for arm in commands}
     checksums = ("graph_sha256", "density_sha256", "partition_sha256", "merge_diagram_sha256")
     expected = None
+    expected_diagrams = {}
     fixture = {"fixture": args.fixture, "points": args.points, "dimensions": args.dimensions,
                "seed": args.seed, "input_sha256": sha256(points).hexdigest(),
                "radius": args.radius, "k": args.k, "batch": args.batch,
                "cpu_affinity": args.cpu, "numpy": version("numpy")}
     if args.combined:
         fixture["optimized_geometry"] = "combined"
+    if args.combined == "both":
+        fixture["previous_geometry"] = "combined"
+    finite = np.isfinite(args.cutoff)
+    if finite:
+        fixture["cutoff"] = args.cutoff
     for block, order in enumerate(permutations(commands), start=1):
         for arm in order:
             stdout = subprocess.check_output(["taskset", "-c", args.cpu, *commands[arm]], env=env, text=True)
             total, *fields = stdout.rstrip().split("\t")
             graph, density, ranks, clustering, allocation, peak_rss, edges, modes, *tail = fields
             signatures = dict(zip(checksums, tail[:-1], strict=True))
-            signature = (edges, modes, signatures)
+            signature = (edges, *(signatures[name] for name in checksums[:3]))
             if expected is None:
                 expected = signature
             elif signature != expected:
                 raise RuntimeError(f"output differs for {arm} in block {block}: {signature} vs {expected}")
+            # Julia records accepted merges. GUDHI retains its full diagram
+            # when cutting the hierarchy, so only their partitions are common.
+            diagram_kind = "full" if not finite else "gudhi" if arm == "scipy_gudhi" else "julia"
+            diagram = (modes, signatures["merge_diagram_sha256"])
+            if expected_diagrams.setdefault(diagram_kind, diagram) != diagram:
+                raise RuntimeError(f"merge diagram differs for {arm} in block {block}")
             durations = (float(graph) + float(density), ranks, clustering) if args.combined else (
                 graph, density, ranks, clustering
             )
@@ -219,8 +231,8 @@ def compare(args):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--peer-worker"]:
-        path, dimensions, n, radius, k, batch = sys.argv[2:]
-        peer_worker(path, int(dimensions), int(n), float(radius), int(k), int(batch))
+        path, dimensions, n, radius, k, batch, cutoff = sys.argv[2:]
+        peer_worker(path, int(dimensions), int(n), float(radius), int(k), int(batch), float(cutoff))
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("points", type=int)
@@ -234,9 +246,13 @@ if __name__ == "__main__":
         parser.add_argument("--seed", type=int, default=20261127)
         parser.add_argument("--cpu", default="10")
         parser.add_argument("--batch", type=int, default=1)
-        parser.add_argument("--combined", action="store_true",
-                            help="benchmark the optimized Julia graph and density together")
+        parser.add_argument("--combined", nargs="?", const="optimized", choices=("optimized", "both"),
+                            help="benchmark joint graph and density in one or both Julia projects")
+        parser.add_argument("--cutoff", type=float, default=np.inf,
+                            help="prominence cutoff in density ranks")
         args = parser.parse_args()
         if not 1 <= args.k <= args.points or args.batch < 1 or not np.isfinite(args.radius) or args.radius < 0:
             parser.error("require 1 <= k <= points, a positive batch size and a finite nonnegative radius")
+        if not args.cutoff >= 0:
+            parser.error("require a nonnegative cutoff")
         compare(args)

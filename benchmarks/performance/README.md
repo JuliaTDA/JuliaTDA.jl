@@ -994,6 +994,48 @@ GUDHI `Tomato` after setting `merge_threshold_` to each cutoff. Use
 0.5, 5.5, 20.5, 100.5, 500.5, 5000.5, 50000.5 and Inf. Canonicalize
 labels by the smallest vertex ID per group before comparing partitions.
 
+### ToMATo finite prominence cuts
+
+Use ToMATo `07f316a` in `BEFORE_TOMATO_BASINS` and ToMATo `2f2373d`
+in the optimized project. Both environments use MetricSpaces `735bab7`
+and the same versions of Julia packages and Python peers as the preceding
+comparison. The flag `--combined both` uses the same graph-and-density
+workflow in both Julia environments.
+
+```sh
+for spec in \
+    'million2d 1048576 2 .00239 uniform 963211 0.5 1' \
+    'uniform3d 262144 3 .024 uniform 198653 5000.5 1' \
+    'islands2d 131072 2 .0017 islands 411937 5000.5 3' \
+    'large2d 524288 2 .00338 uniform 707089 inf 1'; do
+    read -r name points dimensions radius fixture seed cutoff batch <<EOF
+$spec
+EOF
+    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/basins-$name" \
+        --previous-project "$BEFORE_TOMATO_BASINS" --cpu 10 --batch "$batch" \
+        --fixture "$fixture" --seed "$seed" --combined both --cutoff "$cutoff" \
+        >"$OUT/basins-$name.jsonl"
+done
+```
+
+At finite cutoffs the runner checks complete partitions across all
+implementations and compares the accepted-merge diagrams between the
+Julia versions. GUDHI keeps its unrestricted diagram when cutting a
+hierarchy. At Inf the diagrams must also match across packages.
+
+For the clustering-stage probe, build the `large2d` graph and stable
+density ranks before starting the timer. Evaluate `tomato` on the same
+input under each source revision at cutoffs 0.5, 5000.5 and Inf. Pin to
+CPU 14 and alternate the Julia revision order over six two-call batches
+per cutoff. Warm up both functions and collect garbage before each batch.
+The recorded allocation is Julia-managed bytes per clustering call.
+
+The separate garbage-collection probe uses `islands2d` at cutoff 5000.5.
+Run four alternating pairs of fresh Julia workers pinned to CPU 14. Warm
+one call before timing batches of three complete workflows. Sample
+`Base.gc_num().total_time` at the graph-and-density, density-ranking and
+clustering boundaries to measure collector time per stage.
+
 ## Mapper with fixed lens intervals
 
 Use a baseline Julia environment that resolves TDAmapper at `33320ec`
