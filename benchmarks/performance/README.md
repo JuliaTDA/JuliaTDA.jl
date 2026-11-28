@@ -865,6 +865,54 @@ Repeat the two-core warm Bonsai run and the one-core first-call
 runs on Bonsai and the quantized 160³ cube. Verify the outputs of
 all four volumes again.
 
+#### Smaller native cache and rank dispatch
+
+Resolve the previous project at TDARipserer `eeadb56` and the
+optimized project at `4e10448`. Build both package caches before
+measuring first calls. Use the original
+Bonsai 128³ and uniform 208³ fixtures, and generate two smaller
+Float64 volumes with NumPy 2.4.6.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+folder = Path(sys.argv[1])
+source = Path("TDARipserer.jl/benchmark/data/bonsai64.dipha")
+normalized = np.fromfile(source, dtype="<f8", offset=56) / 255.0
+assert normalized.size == 64**3
+normalized.tofile(folder / "bonsai64-normalized.bin")
+np.random.default_rng(941443).random(46**3).tofile(folder / "float46.bin")
+PY
+
+for case in 'bonsai128 128 48222' 'bonsai64-normalized 64 10912' 'float46 46 34857' 'uniform208 208 3293780'; do
+    read -r fixture side intervals <<EOF
+$case
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --cpu 10 --previous-project "$BEFORE_CUBICAL_STARTUP" --cold-only \
+        >"$OUT/cubical-startup-$fixture.jsonl"
+done
+```
+
+Run the same commands with `--verify-only` and include the uniform
+256³ control. For Float32, generate `default_rng(941493).random(96**3,
+dtype=np.float32)`. Load a Float32 array in both Julia workers and
+convert the same grades to Float64 in the FlashCubical worker.
+
+Use `--samples 8` on the uniform 46³ volume for the warmed
+comparison. Sum the eight measured calls in each worker and divide
+by eight for time per call. The first two calls in each worker
+are warmups.
+
+To measure package image size, compile TDARipserer in a fresh first
+depot with the same dependency caches for both projects. Invoke
+`Base.compilecache(Base.identify_package("TDARipserer"))` and read
+the native image size in the fresh cache.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)

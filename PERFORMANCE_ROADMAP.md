@@ -1357,6 +1357,50 @@ included equality. Exact checks on all four volumes covered
 [Reproduction commands](benchmarks/performance/README.md#compact-square-ranks-on-byte-valued-volumes) ·
 [FlashCubical paper](https://arxiv.org/html/2606.04801v1)
 
+#### Smaller native cache and exact ranks for smaller volumes
+
+The cubical entry point resolves generic fallbacks when selected.
+The precompile workload exercises the public byte and ranked volume
+paths and the overload that takes an existing `Cubical`. The latter
+also keeps the H₀ path available on the first call. All eligible
+Float32 and Float64 volume arrays can use exact grade ranks for
+H₀–H₁ or H₀–H₂, including shapes that previously fell below the
+524,288-vertex limit.
+
+The native image fell from 43.69 MiB to 36.48 MiB. A leaf-only
+prototype produced a 16.23 MiB image, with a 7.43 s first call on
+Bonsai in the diagnostic run. The selected workload caches the
+public wrappers and their reduction kernels.
+[Julia package images](https://docs.julialang.org/en/v1.12/devdocs/pkgimg/) ·
+[PrecompileTools workloads](https://julialang.github.io/PrecompileTools.jl/stable/explanations/)
+
+| Float64 input | Previous process | Optimized process | FlashCubical process | Previous Julia first call | Optimized Julia first call | FlashCubical first call |
+|---|---:|---:|---:|---:|---:|---:|
+| Bonsai 128³ | 1.672 s | 1.511 s | 0.506 s | 514 ms | 419 ms | 421 ms |
+| Normalized Bonsai 64³ | 1.343 s | 1.167 s | 0.138 s | 178 ms | 74 ms | 55 ms |
+| Uniform 46³ | 1.220 s | 1.134 s | 0.132 s | 64 ms | 40 ms | 50 ms |
+| Uniform 208³ | 8.750 s | 8.764 s | 9.001 s | 7.532 s | 7.593 s | 8.908 s |
+
+The first-call and process comparisons each use six fresh-worker
+blocks with caches built and workers pinned to one physical core.
+On Bonsai 128³ the median Julia import fell from 804 to 727 ms.
+The paired first-call interval against FlashCubical included
+equality. The FlashCubical process retained its lead on both Bonsai
+volumes. On 208³ Julia's whole process was faster than FlashCubical
+in five of six blocks. The paired 95% interval for their time ratio
+was 0.947–1.047.
+
+For repeated 46³ calls, the eight-call batches averaged 100 ms per
+call in the previous Julia version, 65 ms after the change, and
+48 ms in FlashCubical, reported by the median across blocks. The
+shortest measured batch lasted 375 ms. The complete barcodes
+and ordered Julia locations matched on six inputs, including a
+Float32 control and the 256³ volume, for 9,855,709 intervals.
+The fast backend tests passed on Julia 1.10.10 and 1.12.5.
+
+[Process timings, output checks and cache sizes](docs/maintenance/2026-11-27-cubical-startup-and-rank-dispatch-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#smaller-native-cache-and-rank-dispatch)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
@@ -1996,7 +2040,7 @@ and minimum cluster sizes. The full TDAmapper package tests passed.
 
 ### Next engineering targets
 
-1. **Reduce memory on medium volumes and startup cost on real data.** Bonsai 128³ ran in 341 ms in Julia and 413 ms in FlashCubical with two cores available and both processes warmed. The first-call process on one core took 1.714 s in Julia and 0.525 s in FlashCubical. Profile the Julia package image and import path, and reduce the live middle-dimensional workspace on medium continuous volumes. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
+1. **Reduce memory on medium volumes and startup cost on real data.** Bonsai 128³ ran in 341 ms in Julia and 413 ms in FlashCubical with two cores available and both processes warmed. After reducing the native cache, the first-call process on one core took 1.511 s in Julia and 0.506 s in FlashCubical. Reduce the remaining load overhead and the live middle-dimensional workspace, and profile garbage collection across repeated small-volume calls. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
 2. **Improve end-to-end Rips time across graph sizes.** O(3) through 12,288 points and the larger sphere retain a lead in the counterbalanced runs. The phase probe attributes most backward sweep time to the initial witness search, later ranks, and grade shifts. Compare pass limits using the surviving edge counts and clique work. Include new seeds and track cold calls and peak RSS alongside timing. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance)
 3. **Choose exact Rips backends from graph structure.** Sweep radius, density, dimension, and connected-component sizes on held-out inputs. Use indexed graph construction where eligible, packed collapse where its quadratic neighborhood storage pays off, and sparse adjacency otherwise. Compare RedZeD active enumeration for H₁ and Dory's batched reduction for large sparse H₂. Include precomputed graphs, duplicate points, tied and cutoff grades, odd fields, and representative-producing calls before promoting any default. [RedZeD](https://arxiv.org/abs/2606.06310) · [Dory](https://pmc.ncbi.nlm.nih.gov/articles/PMC11105796/)
 4. **Measure GPU crossovers end to end.** Compare dense Rips against Ripser++, which reports up to 30× over original Ripser using GPU apparent-pair discovery. For cubical PH, benchmark cuCube on large 2D inputs and TopoGPU on matching 3D top-cell filtrations. TopoGPU reports a 53.2× average over CubicalRipser on RTX 4080 workloads. Record both resident-device time and host-to-host time, including transfers, synchronization, and peak VRAM. [Ripser++ paper](https://arxiv.org/abs/2003.07989) · [cuCube paper](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESA.2026.5) · [TopoGPU paper](https://arxiv.org/abs/2610.10959)
