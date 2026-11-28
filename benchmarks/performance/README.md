@@ -266,6 +266,56 @@ for peer in perseus giotto-collapse gudhi-collapse; do
 done
 ```
 
+### Dense distance validation
+
+Set `BEFORE_RIPS_VALIDATION` to the project resolved at TDARipserer `8c04d95`
+and `AFTER_RIPS_VALIDATION` to the project resolved at `d3b142a`. Use NumPy
+2.4.6, Perseus 6.1.0, and Julia 1.12.5. The sphere cases share a matrix and
+use cutoffs of 0.4 and 0.12. The O(3) cases use 1.8.
+
+```sh
+for run in 'o3-heldout 12 10,12 6' 'sphere-4096 5 10,12 3' 'o3-8192 3 10,12 10' \
+           'sphere-4096-sparse 24 4,6 3'; do
+    read -r fixture samples cpus passes <<EOF
+$run
+EOF
+    python "$B/scale_rips.py" "$OUT/validation-$fixture" --case "$fixture" \
+        --fixture-seed 20261126 --samples-per-block "$samples" --passes "$passes" \
+        --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_VALIDATION" \
+        --julia-project "$AFTER_RIPS_VALIDATION" >"$OUT/validation-$fixture.jsonl"
+done
+```
+
+Average `samples_seconds` for each worker and take the median of the six
+worker averages per arm. The stage probe times `_check_distance_matrix`
+alone in alternating blocks on CPU 4 with already-loaded matrices. It uses
+320 calls per block for Float32 at 2,048 points, 300 for the same matrix
+converted to Float64, and 12 for Float32 at 8,192 points.
+
+### Compact edge ranks for sparse components
+
+Set `AFTER_RIPS_COMPACT` to the project resolved at TDARipserer `2157481`.
+Use `AFTER_RIPS_VALIDATION` from the previous comparison as the reference.
+
+```sh
+for run in 'sphere-4096-sparse 24 8,14' 'sphere-4096 5 4,6'; do
+    read -r fixture samples cpus <<EOF
+$run
+EOF
+    python "$B/scale_rips.py" "$OUT/compact-$fixture" --case "$fixture" \
+        --fixture-seed 20261126 --samples-per-block "$samples" \
+        --cpus "$cpus" --no-interactive-thread --baseline-project "$AFTER_RIPS_VALIDATION" \
+        --julia-project "$AFTER_RIPS_COMPACT" >"$OUT/compact-$fixture.jsonl"
+done
+```
+
+For the stage comparison, use the same fixture seed for O(3) at 8,192
+points. Use cutoff 0.65 and three passes in both Julia revisions. Prepare
+the packed initial edge keys outside the timer and time `_backward_core_graph`
+on CPUs 0 and 2. Compare the CSC column pointers, row indices, and weights
+after each call. The recorded stage probe alternates the storage formats in
+six blocks of ten calls per arm.
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.

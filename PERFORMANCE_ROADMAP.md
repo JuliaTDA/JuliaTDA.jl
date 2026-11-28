@@ -481,6 +481,76 @@ Julia 1.12.5 and the fast backend tests passed on 1.10.10.
 [Raw phase samples, peer comparisons, and exact checks](docs/maintenance/2026-11-26-rips-results.jsonl#L796) ·
 [Reproduction commands](benchmarks/performance/README.md#larger-rips-fixtures-and-timing-dispersion)
 
+#### Vectorized validation of zero-diagonal distance matrices
+
+Dense Float32 and Float64 distance matrices with zero vertex births use a
+16×16 tiled check for positivity and symmetry. The inner loop accumulates
+the result across the tile. The original pair order determines which error
+to report on invalid input. Matrices with nonzero vertex births use the
+general validation path.
+
+| Validation alone | Previous | Vectorized |
+|---|---:|---:|
+| O(3), 2,048 points, Float32 | 4.44 ms | 1.69 ms |
+| O(3), 2,048 points, same values in Float64 | 5.09 ms | 2.56 ms |
+| O(3), 8,192 points, Float32 | 91.00 ms | 48.23 ms |
+
+| Exact H₀–H₃ over F₂ | Calls per arm | Previous Julia | Optimized Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| O(3), 2,048 points | 72 | 53.8 ms | 53.0 ms | 74.9 ms |
+| Sphere, 4,096 points, cutoff 0.4 | 30 | 115.6 ms | 111.6 ms | 234.1 ms |
+| Sphere, 4,096 points, cutoff 0.12 | 144 | 53.7 ms | **47.1 ms** | 129.9 ms |
+| O(3), 8,192 points | 18 | 1.298 s | **1.251 s** | 2.408 s |
+
+The shortest end-to-end batch took 506 ms. Julia ran first in wall time in
+all six sparse-sphere blocks. The optimized-to-previous time ratio on that
+case had a paired bootstrap 95% interval of 0.840–0.912. The corresponding
+Julia-to-Perseus interval was 0.340–0.378. The paired intervals for the two
+Julia versions on the other three inputs included 1. All 24 blocks matched
+the complete barcodes against Perseus. The two Julia revisions also yielded
+the same weighted collapsed graphs and ordered simplex locations for all
+28,925 intervals across the four workloads.
+
+The witness-search alternatives were slower in the collapse stage. Fusing
+the matrix validation with edge ingestion saved about 11 ms in that stage
+at 8,192 points in a separate prototype.
+
+[Raw samples, output checks and allocation probes](docs/maintenance/2026-11-28-rips-dense-validation-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#dense-distance-validation)
+
+#### Compact edge ranks for sparse components
+
+Backward edge collapse uses compact rank storage on connected components
+with at least 1,024 vertices and mean degree at most 32. Each neighborhood
+word stores an offset into the ranks of edges present in the original
+graph. A population count locates an edge within that word. Retained edges
+keep their positions as the sweep changes their filtration grades.
+
+| Exact H₀–H₃ over F₂ | Calls per arm | Previous Julia | Compact ranks | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| Sphere, 4,096 points, cutoff 0.12 | 144 | 50.8 ms | **31.6 ms** | 148.6 ms |
+| Sphere, 4,096 points, cutoff 0.4 | 30 | 126.9 ms | **127.0 ms** | 261.4 ms |
+
+On the sparse sphere, the paired 95% bootstrap interval for Julia's time
+ratio to the previous revision was 0.610–0.648. For the ratio to Perseus,
+it was 0.204–0.237.
+Julia finished first in every block, with 24 timed calls per worker. The
+shortest batch on that input took 739 ms. Median peak RSS was 1,040 MiB
+before and 970 MiB afterward, with 330 MiB in Perseus. The paired interval
+between Julia revisions for the denser control was 0.904–1.172.
+
+In a separate same-process trial on O(3) with 8,192 points and cutoff 0.65,
+collapse alone fell from 80.8 to 30.2 ms per call, and allocated bytes
+fell from 148.3 to 21.1 MB. The six ten-call blocks per arm reproduced the
+same weighted sparse graph. The released dispatch reproduced all 39,117
+intervals, including ordered simplex locations, across the two spheres
+and both O(3) cutoffs. All 44 fast backend test sets passed on Julia
+1.12.5 and 1.10.10.
+
+[End-to-end timings and exact output checks](docs/maintenance/2026-11-28-rips-compact-ranks-results.jsonl) ·
+[Stage timings and managed allocations](docs/maintenance/2026-11-28-rips-dense-validation-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#compact-edge-ranks-for-sparse-components)
+
 ### Cubical follow-up
 
 TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.

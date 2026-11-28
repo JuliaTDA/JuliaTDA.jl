@@ -22,6 +22,7 @@ CASES = {
     "o3-11264": (11264, 1.8, 10, "Int"),
     "o3-12288": (12288, 1.8, 10, "Int128"),
     "sphere-4096": (4096, 0.4, 3, "Int"),
+    "sphere-4096-sparse": (4096, 0.12, 3, "Int"),
 }
 DEFAULT_CASES = ("o3-4096", "o3-8192", "sphere-4096")
 ARMS = ("previous", "optimized", "perseus")
@@ -47,7 +48,7 @@ def prepare_fixtures(output, cases, seed):
     sphere /= np.linalg.norm(sphere, axis=1, keepdims=True)
     for case in cases:
         matrix = output / f"{case}.bin"
-        points = sphere if case == "sphere-4096" else rotations[:CASES[case][0]]
+        points = sphere if case.startswith("sphere-") else rotations[:CASES[case][0]]
         if matrix.exists():
             if matrix.stat().st_size != 4 * len(points)**2:
                 raise ValueError(f"Invalid distance matrix size in {matrix}")
