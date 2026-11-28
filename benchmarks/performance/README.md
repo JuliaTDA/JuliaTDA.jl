@@ -913,6 +913,76 @@ depot with the same dependency caches for both projects. Invoke
 `Base.compilecache(Base.identify_package("TDARipserer"))` and read
 the native image size in the fresh cache.
 
+#### Reusing workspace on smaller ranked volumes
+
+Resolve the previous project at TDARipserer `4e10448` and the
+serial comparison at `a070b49`. Build both package caches.
+Reuse the uniform 46³ and normalized Bonsai
+64³ inputs above. Generate the uniform 128³ input with NumPy 2.4.6.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+np.random.default_rng(941525).random(128**3).tofile(Path(sys.argv[1]) / "float128.bin")
+PY
+
+for case in 'float46 46 34857 8' 'bonsai64-normalized 64 10912 8' 'float128 128 763380 2'; do
+    read -r fixture side intervals samples <<EOF
+$case
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --cpu 10 --previous-project "$BEFORE_CUBICAL_REUSE" --samples "$samples" \
+        >"$OUT/cubical-reuse-$fixture.jsonl"
+done
+```
+
+For each worker, sum the calls after the first two warmups.
+Divide by the number of measured calls to obtain the per-call
+time, allocated bytes and Julia garbage-collection time. Report
+medians over the six blocks. Run the verifier for each input and
+for the Bonsai 128³, uniform 208³ and uniform 256³ controls.
+Use `--cold-only` on Bonsai 128³ to check package startup.
+
+For the phase probe, time `_rank_cubical_volume` and the rank
+`Cubical` constructor separately. Time `_cubical_forests!` and
+`_cubical_middle_work` with `_CubicalRankKeys{false}` and
+`_CubicalRankKeys{true}`. Include the conversion to located
+intervals in both arms. Use `_CubicalForestPairs` for the two
+forest buffers in the reuse arm.
+
+For the two-core comparison, use revision `f2292e7`. Regenerate
+the uniform 96³ input from the same Float32 samples and save them
+as Float64.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+data = np.random.default_rng(941493).random(96**3, dtype=np.float32)
+data.astype("<f8").tofile(Path(sys.argv[1]) / "float96-converted.bin")
+PY
+
+for case in 'float96-converted 96 321963' 'float128 128 763380'; do
+    read -r fixture side intervals <<EOF
+$case
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --cpu 12,14 --julia-threads 2 --previous-project "$BEFORE_CUBICAL_REUSE" \
+        --samples 2 >"$OUT/cubical-reuse-$fixture-two-core.jsonl"
+done
+```
+
+Run the verification with the same affinity and Julia thread count.
+FlashCubical gets the same two cores under its default worker
+configuration.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)

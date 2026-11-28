@@ -1401,6 +1401,62 @@ The fast backend tests passed on Julia 1.10.10 and 1.12.5.
 [Process timings, output checks and cache sizes](docs/maintenance/2026-11-27-cubical-startup-and-rank-dispatch-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#smaller-native-cache-and-rank-dispatch)
 
+#### Reusing workspace on smaller ranked volumes
+
+Ranked cubical volumes with at least 8,192 vertices can reuse their
+cubemap workspace. In serial, ordered square IDs occupy vertex and
+top-cell slots after the forest sweeps. Cofacet links share the
+unused high bits of grade words. The reducer then uses square-grade
+slots for ranks. The forest and middle-dimensional reducers store
+compact pair records and build located intervals afterward.
+
+For data exactly on the normalized byte grid, a 256-entry table
+records the grades present and assigns their ranks directly. The
+stored levels reproduce the original Float32 or Float64 grades.
+
+| Float64 input | Previous Julia per call | Reuse per call | FlashCubical per call | Previous Julia allocation | Reuse allocation |
+|---|---:|---:|---:|---:|---:|
+| Uniform 46³ | 62.2 ms | 49.5 ms | 46.3 ms | 23.65 MB | 18.84 MB |
+| Normalized Bonsai 64³ | 92.5 ms | 72.4 ms | 53.7 ms | 38.63 MB | 21.62 MB |
+| Uniform 128³ | 1.470 s | 1.372 s | 1.761 s | 527.87 MB | 420.57 MB |
+
+The serial measurements compare `4e10448` with `a070b49`.
+Every block uses the same volume in fresh workers on one core.
+The 46³ and 64³ batches contain eight measured calls each. The
+128³ batches contain two. The shortest measured batch took
+365 ms. The 46³ median garbage-collection time
+per call fell from 34.9 to 22.0 ms. The blockwise time interval
+against the previous Julia revision included equality because of
+one slower block. In a phase probe, H₁ workspace allocation fell
+from 12.21 to 5.92 MB.
+
+Julia finished first in all six 128³ blocks against FlashCubical.
+Its median peak process RSS fell from 837 to 741 MiB, with
+FlashCubical at 321 MiB. The cold Bonsai 128³ control took 1.543 s
+before and 1.551 s after in Julia, with 0.511 s in FlashCubical.
+
+Revision `f2292e7` also reuses the rank workspace when the
+forests run in parallel. Parallel sorts have independent counters.
+CPUs 12 and 14 were available to all processes in the six-block
+parallel run, and each worker made two measured calls after warmup.
+
+| Uniform input | Previous Julia per call | Reuse per call | FlashCubical per call | Previous Julia peak RSS | Reuse peak RSS |
+|---|---:|---:|---:|---:|---:|
+| 96³, Float32 samples stored as Float64 | 0.460 s | 0.416 s | 0.629 s | 679 MiB | 605 MiB |
+| 128³, Float64 | 1.350 s | 1.192 s | 1.795 s | 1,065 MiB | 876 MiB |
+
+The optimized Julia calls finished ahead of both reference arms in
+all 12 parallel blocks. The 128³ process including warmups and import
+took 6.099 s in Julia and 7.276 s in FlashCubical. At 96³,
+the FlashCubical process took 2.616 s compared with 2.903 s in
+Julia. The serial verification covered 10,619,089 intervals with exact
+barcodes and ordered Julia locations. Both parallel inputs matched
+their serial signatures. The fast backend suites passed on Julia
+1.10.10 and 1.12.5.
+
+[Timing, memory and exact output checks](docs/maintenance/2026-11-28-cubical-workspace-reuse-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#reusing-workspace-on-smaller-ranked-volumes)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
