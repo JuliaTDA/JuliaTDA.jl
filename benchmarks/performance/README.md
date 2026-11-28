@@ -770,6 +770,57 @@ with the baseline that already shares 26-bit ranks and cofacet links
 and defers ScientificTypes. Both packages should resolve to independent
 source copies in the baseline environment.
 
+#### Compact cubical validation
+
+Use TDARipserer `68d0e9d` in `BEFORE_COMPACT` and `059d159` in
+`COMPACT_PROJECT`. Use the uniform fixtures above and read Bonsai
+from its DIPHA volume. Install FlashCubical 0.1.0 in the active Python
+environment and warm the Julia package caches before timing both source
+revisions.
+
+```sh
+python - "$DATA" <<'PY'
+from pathlib import Path
+import sys
+
+import numpy as np
+
+source = Path("TDARipserer.jl/benchmark/data/bonsai128.dipha")
+volume = np.fromfile(source, dtype="<f8", offset=7 * 8)
+assert volume.size == 128**3
+volume.tofile(Path(sys.argv[1]) / "bonsai128.bin")
+PY
+for case in 'uniform208 208 3293780' 'uniform256 256 6145975' 'bonsai128 128 48222'; do
+    read -r fixture side intervals <<EOF
+$case
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --cpu 10 --cold-only --previous-project "$BEFORE_COMPACT" --julia-project "$COMPACT_PROJECT" \
+        >"$OUT/compact-$fixture.jsonl"
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --cpu 10 --verify-only --previous-project "$BEFORE_COMPACT" --julia-project "$COMPACT_PROJECT" \
+        >>"$OUT/compact-$fixture.jsonl"
+done
+```
+
+The verifier compares all sorted dimension, birth and death triples to
+FlashCubical. It also compares the ordered birth and death cells from the
+two Julia revisions. Verification runs in separate processes from timing.
+
+For the byte-mask tail comparison, point `BEFORE_COMPACT` at `059d159`
+and `COMPACT_PROJECT` at `2f67237` on the local
+`experiment/cubical-packed-tails` branch. Repeat the commands on the two
+uniform volumes.
+
+#### Sort ranked pairs before constructing intervals
+
+Set `BEFORE_SORTED_PAIRS` to a Julia environment that resolves TDARipserer
+at `2f67237` on the local `experiment/cubical-packed-tails` branch and use
+`10d26c0` for the optimized project. Build both Julia package caches as
+above. Repeat the compact validation commands for `uniform208` and
+`uniform256` with `BEFORE_SORTED_PAIRS` as the previous project and CPU 12.
+Run the verifier separately from the timings.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)
@@ -823,6 +874,75 @@ julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
     alpha alpha "$GRID" unused "$OUT/alpha-grid-julia.tsv" 125 2 inf 7
 for peer in gudhi-alpha gudhi-alpha-exact; do
     python "$B/peers.py" alpha "$peer" "$GRID" "$OUT/alpha-grid-$peer.tsv" 125 2 inf 1 7
+done
+```
+
+## Unrestricted ToMATo clustering
+
+Use GUDHI 3.13.0 and ToMATo `0667953` with the same in-memory undirected
+graph and density vector. The runner times complete unrestricted fits with
+manual graphs and densities. It warms each arm, batches fits and checks
+hashes of the complete merge diagram and the partition up to cluster labels.
+
+```sh
+git -C ToMATo.jl show '38ba0a6:src/tomato algorithm.jl' >"$OUT/tomato-before.jl"
+python "$B/compare_tomato.py" path 1048576 "$OUT" --cpu 28 --batch 2 \
+    --previous-source "$OUT/tomato-before.jl" >"$OUT/tomato-path1048576.jsonl"
+python "$B/compare_tomato.py" grid 512 "$OUT" --cpu 28 --batch 3 \
+    --seed 917261 --density continuous --previous-source "$OUT/tomato-before.jl" \
+    >"$OUT/tomato-grid512.jsonl"
+```
+
+## Mapper with fixed lens intervals
+
+Use a baseline Julia environment that resolves TDAmapper at `33320ec`
+and use `fcf0014` for the optimized environment.
+Install KeplerMapper 2.1.0 and NumPy 2.4.6 in the active Python environment.
+The runner saves the in-memory lens and KeplerMapper interval endpoints
+before timing. Each arm performs one-group refinement and builds the
+nerve with minimum intersection one. The runner compares every node's
+membership list and all edges within each block.
+
+```sh
+python "$B/compare_mapper.py" 262144 2 32 "$OUT/mapper-2d" \
+    --previous-project "$BEFORE_MAPPER" --cpu 10 --seed 217403 --batch 4 \
+    >"$OUT/mapper-2d.jsonl"
+python "$B/compare_mapper.py" 1048576 1 128 "$OUT/mapper-1d" \
+    --previous-project "$BEFORE_MAPPER" --cpu 10 --seed 912831 --batch 2 \
+    >"$OUT/mapper-1d.jsonl"
+python "$B/compare_mapper.py" 131072 2 24 "$OUT/mapper-annulus" \
+    --previous-project "$BEFORE_MAPPER" --cpu 10 --seed 605433 --lens annulus --batch 8 \
+    >"$OUT/mapper-annulus.jsonl"
+```
+
+## DBSCAN and density-refined Mapper
+
+Point `BEFORE_DBSCAN` at a Julia environment with TDAmapper `ebc950b` on
+the local `experiment/mapper-indexed-pullbacks` branch and use `fcf0014` for
+the optimized environment. Use scikit-learn 1.9.1, KeplerMapper 2.1.0,
+and NumPy 2.4.6. For DBSCAN alone the runner
+checks partitions up to label order. For full Mapper it also sets the
+same lens bounds and checks the graph. All arms group outliers together.
+The RSS values are worker high-water marks, including the runtime and
+fixture setup. Allocated bytes are Julia-managed bytes per timed call.
+
+```sh
+for spec in \
+    '262144 1 1 dbscan uniform 0 0.00003 1 4 608371' \
+    '1048576 1 1 dbscan uniform 0 0.000012 1 1 351429' \
+    '65536 2 1 dbscan islands 4096 0.002 5 8 208387' \
+    '262144 2 1 dbscan islands 1024 0.004 5 2 771203' \
+    '262144 2 1 dbscan uniform 0 0.0035 1 1 809533' \
+    '65536 2 6 mapper islands 256 0.007 5 4 914736' \
+    '131072 2 16 mapper annulus 0 0.0035 1 2 906261'; do
+    read -r points dimensions cells stage lens groups radius samples batch seed <<EOF
+$spec
+EOF
+    dest="$OUT/density-$stage-$points-$dimensions-$lens-$groups"
+    python "$B/compare_mapper.py" "$points" "$dimensions" "$cells" "$dest" \
+        --previous-project "$BEFORE_DBSCAN" --stage "$stage" --lens "$lens" --groups "$groups" \
+        --dbscan-radius "$radius" --min-samples "$samples" --batch "$batch" --seed "$seed" --cpu 10 \
+        >"$dest.jsonl"
 done
 ```
 

@@ -1,7 +1,7 @@
 """Compare cubical H0–H2 wall time and peak RSS in fresh processes."""
 
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 from importlib.metadata import version
 from itertools import permutations
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 from statistics import median
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import perf_counter
 
 import numpy as np
@@ -42,6 +43,37 @@ function run(path, side, repeats, expected, import_seconds)
     println("version\t", VERSION)
 end
 run(ARGS[1], parse.(Int, ARGS[2:4])..., import_seconds)
+'''
+
+
+JULIA_VERIFY = r'''
+using TDARipserer, SHA
+
+function verify(path, side, destination)
+    data = read!(path, Array{Float64}(undef, side, side, side))
+    diagrams = ripserer(Cubical, data; alg=:cubical_union_find, dim_max=2)
+    intervals = sum(length, diagrams)
+    endpoints = Matrix{Float64}(undef, 3, intervals)
+    locations = Matrix{Int32}(undef, 6, intervals)
+    i = 0
+    for (d, diagram) in enumerate(diagrams), interval in diagram
+        i += 1
+        endpoints[1, i] = birth(interval)
+        endpoints[2, i] = death(interval)
+        endpoints[3, i] = d - 1
+        first = birth_simplex(interval).root
+        last = death_simplex(interval)
+        last_root = isnothing(last) ? (Int32(0), Int32(0), Int32(0)) : last.root
+        for j in 1:3
+            locations[j, i] = first[j]
+            locations[j + 3, i] = last_root[j]
+        end
+    end
+    write(destination, endpoints)
+    println(intervals, '\t', bytes2hex(sha256(reinterpret(UInt8, vec(locations)))))
+end
+
+verify(ARGS[1], parse(Int, ARGS[2]), ARGS[3])
 '''
 
 
@@ -138,6 +170,47 @@ def compare(args):
     }))
 
 
+def barcode_checksum(endpoints):
+    order = np.lexsort((endpoints[:, 1], endpoints[:, 0], endpoints[:, 2]))
+    return sha256(endpoints[order].astype("<f8", copy=False)).hexdigest()
+
+
+def verify(args):
+    import flash_cubical
+
+    if args.input.stat().st_size != 8 * args.side**3:
+        raise ValueError("expected exactly side³ Float64 values")
+    fixture = args.input.resolve()
+    data = np.fromfile(fixture, dtype="<f8").reshape((args.side,) * 3, order="F")
+    endpoints = flash_cubical.compute(data).values
+    if len(endpoints) != args.intervals:
+        raise RuntimeError("unexpected FlashCubical interval count")
+    reference = barcode_checksum(endpoints)
+    del endpoints, data
+
+    locations = {}
+    env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    with TemporaryDirectory() as folder:
+        intervals = Path(folder) / "intervals.bin"
+        for arm, project in (("previous", args.previous_project), ("optimized", args.julia_project)):
+            result = subprocess.check_output([
+                "taskset", "-c", args.cpu, "julia", "--startup-file=no", "-t1", f"--project={project.resolve()}",
+                "-e", JULIA_VERIFY, fixture, str(args.side), intervals,
+            ], env=env, text=True)
+            count, locations[arm] = result.strip().split("\t")
+            endpoints = np.fromfile(intervals, dtype="<f8").reshape((-1, 3))
+            if int(count) != args.intervals or barcode_checksum(endpoints) != reference:
+                raise RuntimeError(f"barcode differs from FlashCubical for {arm}")
+            del endpoints
+    if locations["previous"] != locations["optimized"]:
+        raise RuntimeError("Julia ordered cell locations differ")
+    print(json.dumps({
+        "kind": "cubical_exact_check", "case": fixture.stem, "intervals": args.intervals,
+        "barcode_sha256": reference, "ordered_locations_sha256": locations["optimized"],
+        "peer": f"FlashCubical {version('flash-cubical')}",
+    }))
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--flash-worker"]:
         flash_worker(sys.argv[2], *map(int, sys.argv[3:6]))
@@ -151,7 +224,11 @@ if __name__ == "__main__":
         parser.add_argument("--cpu", default="14")
         parser.add_argument("--samples", type=int, default=1)
         parser.add_argument("--cold-only", action="store_true", help="time one call including compilation")
+        parser.add_argument("--verify-only", action="store_true", help="compare full barcodes and ordered Julia locations")
         opts = parser.parse_args()
         if opts.samples < 1:
             parser.error("request at least one measured call per block")
-        compare(opts)
+        if opts.verify_only:
+            verify(opts)
+        else:
+            compare(opts)

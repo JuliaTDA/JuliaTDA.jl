@@ -1241,6 +1241,66 @@ backends passed on Julia 1.10.10 and 1.12.5.
 [Individual trials and exact checks](docs/maintenance/2026-11-27-cubical-shared-rows-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#measuring-the-first-cubical-call)
 
+#### Compact pivots and deferred interval records
+
+Large ranked volumes allocate pivot slots only for rows that survive
+apparent-pair projection. The 256³ test uses 15,902,226 slots for
+33,357,825 candidate square rows. The forests store cell IDs and grade
+ranks until the middle-dimensional reduction finishes. At zero cutoff,
+H₁ also defers interval construction and keeps only the cell IDs.
+
+| Volume | Previous Julia, process and RSS | Compact Julia, process and RSS | FlashCubical 0.1.0, process and RSS |
+|---|---:|---:|---:|
+| Uniform 208³ | 9.82 s, 1.62 GiB | 9.53 s, 1.51 GiB | 9.27 s, 1.20 GiB |
+| Uniform 256³ | 18.42 s, 2.72 GiB | **17.42 s**, 2.43 GiB | 18.69 s, 2.20 GiB |
+| Bonsai 128³ | 1.65 s, 0.54 GiB | 1.65 s, 0.54 GiB | 0.52 s, 0.26 GiB |
+
+Each row uses all six execution orders on one pinned physical core. On
+256³, the optimized Julia process finished ahead of both comparison arms
+in every block. Its peak RSS ranged from 2.11 to 2.43 GiB, with about
+3.71 GB total managed allocation in every call. On 208³, the optimized
+first call took 8.28 s against 9.18 s for FlashCubical. The complete
+barcodes matched for all three volumes, and both Julia versions returned
+the same ordered cell locations for all 9,487,977 intervals.
+[Timing samples and exact checks](docs/maintenance/2026-11-27-cubical-compact-validation-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#compact-cubical-validation)
+
+The compact tree on 256³ fits in four levels, so reduction can encode up
+to eight nearby rows in each tail entry. Six new blocks compared byte
+masks to individual row IDs on the compact tree. Median total Julia
+allocations fell from 3.71 to 3.49 GB. The median process time was 17.88 s
+with masks, 17.84 s with individual rows and 19.18 s in FlashCubical. The
+corresponding peak RSS medians were 2.12, 2.13 and 2.20 GiB. Across the
+six mask runs, peak RSS ranged from 2.12 to 2.43 GiB. On 208³, the full
+process medians for the three arms were 9.19, 9.26 and 9.18 s, respectively.
+The full barcodes and ordered Julia cell locations matched on both volumes.
+The fast backend tests passed on Julia 1.10.10 and 1.12.5.
+[Tail measurements and output checks](docs/maintenance/2026-11-27-cubical-compact-validation-results.jsonl)
+
+#### Sort ranked pairs before constructing intervals
+
+At zero cutoff, H₁ now keeps cell IDs and original grade ranks. These
+records let the reduction release the working cubemap before constructing
+the located intervals. All three ranked dimensions sort scalar durations
+and construct the intervals directly in output order.
+
+| Float64 volume | Previous Julia, process and RSS | Sorted pairs, process and RSS | FlashCubical 0.1.0, process and RSS |
+|---|---:|---:|---:|
+| Uniform 208³ | 8.94 s, 1.51 GiB | **8.61 s**, 1.34 GiB | 8.98 s, 1.20 GiB |
+| Uniform 256³ | 17.76 s, 2.13 GiB | **17.30 s**, 2.14 GiB | 19.78 s, 2.20 GiB |
+
+The medians use all six fresh-process execution orders after building
+both Julia package caches. At 208³ the median RSS fell by 175 MiB. A
+separate run sorting just H₁ lowered median RSS by 82 MiB and took
+9.04 s against 8.89 s for the previous Julia backend. Sorting the forest
+records as well lowered the whole-process median in the next trial.
+The complete barcodes and ordered Julia cell locations matched on both
+cubes, and the two-worker anisotropic tests matched on Float32 at zero
+cutoff and Float64 at cutoff 0.025.
+The fast backend tests passed on Julia 1.10.10 and 1.12.5.
+[Timing samples and exact checks](docs/maintenance/2026-11-27-cubical-sorted-pairs-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#sort-ranked-pairs-before-constructing-intervals)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
@@ -1480,13 +1540,128 @@ edges and one private deletion edge per row. The regression checks cover
 [Reproduction commands](benchmarks/performance/README.md#sparse-wasserstein-matching-on-general-diagrams) ·
 [SciPy sparse assignment](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.min_weight_full_bipartite_matching.html)
 
+### ToMATo clustering on supplied graphs
+
+The vertex sweep scans the existing adjacency lists twice and records an
+absorbed peak's saddle by vertex ID. It builds the merge dictionary once
+after the sweep. On large Float32 and Float64 inputs it sorts packed
+density prefixes with vertex IDs and resolves conflicting prefixes using
+the full grades. The earlier comparison against the original union-find
+implementation lowered managed allocation on the 262,144-vertex path
+from 54.9 to 25.8 MB per call before adding packed density keys.
+
+| Graph | Julia with deferred records | Julia with packed density keys | GUDHI 3.13.0 |
+|---|---:|---:|---:|
+| Path, 262,144 vertices | 94.5 ms | **71.6 ms** | 131.1 ms |
+| Path, 1,048,576 vertices | 540.3 ms | **447.5 ms** | 734.0 ms |
+| Grid 512², 262,144 vertices | **83.0 ms** | 85.4 ms | 165.0 ms |
+
+Each row uses six counterbalanced blocks at one pinned core. Each sample
+batches two or three full fits after a warm-up. Both packages receive
+the existing graph and density array, and the timing includes every
+unrestricted merge. Exact comparisons use partitions up to cluster labels
+and complete merge diagrams including essential peaks. The packed version
+beat GUDHI in all six blocks of each case. On the two paths it also beat
+the deferred-record Julia version in all six blocks. Tests of 1,024 graphs
+on five vertices checked 24,576 combinations of densities, thresholds and
+background cutoffs against the original implementation.
+[Raw timings and output hashes](docs/maintenance/2026-11-27-tomato-cross-framework-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#unrestricted-tomato-clustering)
+
+A second comparison uses the installed code, the original union-find
+sweep and GUDHI 3.13.0. On a held-out grid with continuous densities,
+Julia allocated 19.9 MB per fit against 59.6 MB for the original sweep.
+
+| Graph and densities | Original Julia | Current Julia | GUDHI 3.13.0 |
+|---|---:|---:|---:|
+| Path, 1,048,576 vertices, permuted grades | 906.4 ms | **514.6 ms** | 714.3 ms |
+| Grid 512², 262,144 vertices, continuous grades | 193.1 ms | **98.3 ms** | 200.0 ms |
+
+Each arm contributed one batch per block and used all six execution
+orders. Hashes matched for complete merge diagrams and partitions in
+every block. The ToMATo package test suite passed on Julia 1.12.5.
+[Installed-code measurements](docs/maintenance/2026-11-27-tomato-cross-framework-results.jsonl)
+
+### Mapper with fixed lens intervals
+
+An ordered interval cover finds the range of matching intervals by searching
+its lower and upper endpoints. For near-regular floating-point intervals,
+an estimated position is checked against the exact endpoints before use.
+In 2D, each point contributes to the Cartesian product of its two axis
+membership lists. Empty grid cells are omitted in
+the original cell order. For graph nerves on densely indexed inputs, the
+point-to-cover incidence lists now share a contiguous buffer with 32-bit
+offsets. Per-point cursors count each shared member once even if it appears
+more than once in a cover element.
+
+| Lens and cover | Previous Julia | Current Julia | KeplerMapper 2.1.0 |
+|---|---:|---:|---:|
+| Uniform 2D, 262,144 points, 32² cells | 849.2 ms | **32.1 ms** | 5.181 s |
+| Uniform 1D, 1,048,576 points, 128 intervals | 479.3 ms | **90.0 ms** | 3.359 s |
+| Annulus 2D, 131,072 points, 24² cells | 248.8 ms | **15.9 ms** | 952.9 ms |
+
+The timed pipeline runs the pullback, one cluster per occupied cell, and
+the graph nerve over the exact same interval endpoints and in-memory lens.
+Six counterbalanced blocks ran on one pinned core after warm-up. The three
+rows used batches of four, two, and eight calls, respectively. All batches
+took at least 40 ms, and every
+result agreed on the complete node memberships and edges. On the uniform
+1D case, Julia's managed allocation fell from 178.9 MB to 39.8 MB per
+call. On the annulus the two implementations agreed on 240 occupied cells.
+A seeded validation sweep checked 400 interval and grid pullbacks against
+direct membership tests and 2,000 graph nerves against the generic index.
+The approximate interval search matched all 48 checks of near-regular
+grids, including exact endpoints and adjacent floating-point grades.
+The full TDAmapper package tests passed on Julia 1.12.5.
+[Raw timings and output hashes](docs/maintenance/2026-11-27-mapper-cross-framework-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#mapper-with-fixed-lens-intervals) ·
+[KeplerMapper graph nerve](https://kepler-mapper.scikit-tda.org/en/latest/reference/stubs/kmapper.GraphNerve.html)
+
+### DBSCAN and density-refined Mapper
+
+The refiner reuses a single radius-query buffer and visits each point once.
+Generation stamps collect only the members reached by the current group.
+In low dimensions, a small bounding-box diameter and an empty halo out to
+twice the seed radius certify an isolated clique. The remaining clusters
+use the regular traversal, including the original border assignment and
+minimum cluster size. With both minimum sizes set to one, the 1D pipeline
+sorts coordinates and splits on consecutive gaps. The cover refiner groups
+integer labels in a single pass and retains the order of their first points.
+
+| Workload | Previous Julia | Optimized Julia | Peer |
+|---|---:|---:|---:|
+| DBSCAN, 262,144 points on a line | 216.0 ms | **11.8 ms** | scikit-learn 548.1 ms |
+| DBSCAN, 1,048,576 points on a line | 958.9 ms | **70.8 ms** | scikit-learn 2.754 s |
+| DBSCAN, 65,536 points in 4,096 separated clouds | 216.3 ms | **12.6 ms** | scikit-learn 130.5 ms |
+| DBSCAN, 262,144 points in 1,024 separated clouds | 871.1 ms | **46.5 ms** | scikit-learn 616.6 ms |
+| DBSCAN, 262,144 uniform 2D points | 295.9 ms | **185.2 ms** | scikit-learn 817.1 ms |
+| Full Mapper with DBSCAN, 65,536 points, 6² cells | 204.2 ms | **15.6 ms** | KeplerMapper 610.2 ms |
+| Full Mapper with DBSCAN, annulus of 131,072 points, 16² cells | 257.6 ms | **149.8 ms** | KeplerMapper 1.004 s |
+
+The runs use six counterbalanced orders on one pinned CPU, matching
+coordinates, Euclidean radius, and minimum neighborhood size. The Python
+adapter groups outliers as one cluster to match TDAmapper. Full Mapper
+runs also share exact lens bounds and compare every node and edge up to
+label order. The shortest timed batch ran for 42 ms. On the 262,144-point
+separated clouds, Julia-managed allocation fell from 1.65 GB to 10.6 MB
+per call. The warmed worker's median peak RSS was 614 MiB in Julia and
+739 MiB in scikit-learn on that case. On the uniform 2D cloud, those peaks
+were 610 and 254 MiB, respectively.
+
+The validation sweep checked 5,184 assignments against the previous
+Julia refiner across dimensions, Float32 and Float64, duplicate coordinates,
+and minimum cluster sizes. The full TDAmapper package tests passed.
+[Timing, memory, and partition checks](docs/maintenance/2026-11-27-dbscan-cross-framework-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#dbscan-and-density-refined-mapper) ·
+[scikit-learn DBSCAN API](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.DBSCAN.html)
+
 ### Next engineering targets
 
-1. **Reduce peak memory on large 3D cubical volumes.** On continuous 192³, the counted backend uses less time than FlashCubical in the memory run and still peaks at 2.30 GiB versus 0.95 GiB. The H₁ stage allocates about 1 GB. Profile the row projection, reduced tails, and interval metadata within that stage. Extend residual-size dispatch to held-out truncated volumes and compare additional real fixtures. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
+1. **Reduce memory on medium volumes and startup cost on real data.** The 208³ run with sorted pairs finished in 8.61 s versus 8.98 s for FlashCubical and peaked at 1.34 GiB versus 1.20 GiB. Bonsai 128³ took 1.65 s versus 0.52 s for the whole process and 0.46 s versus 0.43 s for the first call. Profile the rank workspace on medium volumes, measure startup separately, and test residual-size dispatch on additional volumes. [FlashCubical paper](https://arxiv.org/html/2606.04801v1) · [Discrete Morse Sandwich](https://arxiv.org/abs/2206.13932)
 2. **Improve end-to-end Rips time across graph sizes.** O(3) through 12,288 points and the larger sphere retain a lead in the counterbalanced runs. The phase probe attributes most backward sweep time to the initial witness search, later ranks, and grade shifts. Compare pass limits using the surviving edge counts and clique work. Include new seeds and track cold calls and peak RSS alongside timing. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance)
 3. **Choose exact Rips backends from graph structure.** Sweep radius, density, dimension, and connected-component sizes on held-out inputs. Use indexed graph construction where eligible, packed collapse where its quadratic neighborhood storage pays off, and sparse adjacency otherwise. Compare RedZeD active enumeration for H₁ and Dory's batched reduction for large sparse H₂. Include precomputed graphs, duplicate points, tied and cutoff grades, odd fields, and representative-producing calls before promoting any default. [RedZeD](https://arxiv.org/abs/2606.06310) · [Dory](https://pmc.ncbi.nlm.nih.gov/articles/PMC11105796/)
 4. **Measure GPU crossovers end to end.** Compare dense Rips against Ripser++, which reports up to 30× over original Ripser using GPU apparent-pair discovery. For cubical PH, benchmark cuCube on large 2D inputs and TopoGPU on matching 3D top-cell filtrations. TopoGPU reports a 53.2× average over CubicalRipser on RTX 4080 workloads. Record both resident-device time and host-to-host time, including transfers, synchronization, and peak VRAM. [Ripser++ paper](https://arxiv.org/abs/2003.07989) · [cuCube paper](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESA.2026.5) · [TopoGPU paper](https://arxiv.org/abs/2610.10959)
-5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Match Mapper graph construction and whole workflows against KeplerMapper and giotto-tda with identical cover memberships and clustering rules. Match ToMATo partitions and merge trees on supplied graphs and densities. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Compare density-refined Mapper against giotto-tda and extend the fixtures to include lens computation. Extend ToMATo comparisons to equivalent finite-cutoff partitions and workflows that include density estimation. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
 
 Additional release baselines include TamerOp's Julia Rips and cubical engines. Its benchmarks report workload-dependent results against C++ Ripser and a 2.18× aggregate advantage over CubicalRipser across 48 image and volume requests. Keep direct peer results and published figures attached to their own fixtures and hardware. A release comparison should use reserved fixtures and report passes, failures, throughput, cold latency, and peak memory alongside warmed wall time. [TamerOp Rips benchmarks](https://www.tamerop.com/benchmarks/ripser_cpp.html) · [TamerOp cubical benchmarks](https://www.tamerop.com/benchmarks/cubicalripser.html)
 
