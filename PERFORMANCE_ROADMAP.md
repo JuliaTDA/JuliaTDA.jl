@@ -1756,6 +1756,68 @@ and 1.10.10.
 [Raw timings and the six-vertex witness](docs/maintenance/2026-11-27-tomato-finite-cutoff-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#tomato-finite-prominence-cuts)
 
+#### Repeated cuts without rebuilding basins
+
+`prepare_tomato` stores the original basin assignments and the first
+contact between each pair of basins, in the same order as the one-shot
+sweep. A rejected pair remains rejected at a lower saddle because
+component peaks can only increase. Blocks of contacts carry a
+conservative lower bound on the cutoff needed to merge any pair in
+that block. Prepared queries use fresh union state and can write labels
+into an existing buffer with `tomato_labels!`.
+
+The peer comparison uses six prominence cutoffs, from 0.5 to 5000.5, on
+the same graph and stable density ranks. Julia uses `tomato_labels` for
+partition queries and checks `tomato_labels!` separately. GUDHI creates
+one hierarchy and updates the threshold for each query. The reference
+Julia version uses its public `tomato` method, which also returns the
+accepted-merge diagram. [GUDHI threshold setter](https://gudhi.inria.fr/python/3.13.0/_modules/gudhi/clustering/tomato.html)
+
+| Point cloud | Previous total | Prepared total | SciPy + GUDHI total | Prepared queries | GUDHI queries | Julia with reused labels |
+|---|---:|---:|---:|---:|---:|---:|
+| 1,048,576 uniform 2D | 4.431 s | 2.111 s | 4.301 s | 9.65 ms | 10.92 ms | 2.98 ms |
+| 524,288 uniform 2D | 2.041 s | 0.970 s | 1.983 s | 5.04 ms | 5.37 ms | 1.33 ms |
+| 262,144 uniform 3D | 0.892 s | 0.532 s | 1.166 s | 2.15 ms | 2.64 ms | 0.61 ms |
+| 131,072 in 2D islands | 0.349 s | 0.187 s | 0.428 s | 0.89 ms | 1.30 ms | 0.27 ms |
+
+Each row summarizes six counterbalanced blocks pinned to one CPU.
+Totals include graph and density construction, ranking, preparation
+where applicable, and the first six cuts. Query times are normalized
+per six-cut series. Julia and SciPy + GUDHI produced the same graph,
+densities, and all six partitions in all 24 blocks. Julia finished
+first in all 24 end-to-end comparisons and all 24 repeated partition
+comparisons. The shortest query batch was 223 ms with allocating
+output and 99.97 ms with a reused buffer.
+
+The median process peak after the first six cuts was 877 MiB for
+prepared Julia and 1,249 MiB for SciPy + GUDHI at 1,048,576 points.
+SciPy + GUDHI used less peak memory on the other three clouds. The
+262,144-point 3D case peaked at 659 MiB in Julia and 311 MiB in
+SciPy + GUDHI.
+
+On the 524,288-point cloud, a separate Julia-only comparison starts
+from the same graph and returns both the labels and the diagram for
+each of the six cutoffs. Four alternating blocks measured a median of
+1.375 s for the previous sweep and 11.75 ms for the prepared sweep.
+All six outputs were identical, including label IDs and merge order.
+
+The prepared result owns its data without retaining the original graph.
+On 1,048,576 points it holds 37,649 peaks and 119,888 contacts, using
+7.89 MB of Julia objects compared with 207.89 MB for the graph. On the
+262,144-point 3D cloud the corresponding sizes are 2.16 MB and 43.59 MB.
+These are retained sizes measured with `Base.summarysize`.
+
+The prepared labels and diagrams match the one-shot sweep in 115,648
+assertions covering all five-vertex graphs, seeded larger graphs, tied
+and extreme densities, signed zeros, and the background label. Another
+1,152 assertions compared the prepared operations to the previous source
+around representable thresholds over several coordinate scales. The
+package suite passed on Julia 1.10.10 and 1.12.5. On the two retained-size
+fixtures, prepared cuts matched with raw densities and in four
+simultaneous rank queries.
+[Raw timings, output hashes and retained sizes](docs/maintenance/2026-11-27-tomato-repeated-cuts-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#repeated-tomato-prominence-cuts)
+
 ### Mapper with fixed lens intervals
 
 An ordered interval cover finds the range of matching intervals by searching
@@ -1835,7 +1897,7 @@ and minimum cluster sizes. The full TDAmapper package tests passed.
 2. **Improve end-to-end Rips time across graph sizes.** O(3) through 12,288 points and the larger sphere retain a lead in the counterbalanced runs. The phase probe attributes most backward sweep time to the initial witness search, later ranks, and grade shifts. Compare pass limits using the surviving edge counts and clique work. Include new seeds and track cold calls and peak RSS alongside timing. [Perseus benchmarks](https://people.maths.ox.ac.uk/nanda/perseus/index.html#performance)
 3. **Choose exact Rips backends from graph structure.** Sweep radius, density, dimension, and connected-component sizes on held-out inputs. Use indexed graph construction where eligible, packed collapse where its quadratic neighborhood storage pays off, and sparse adjacency otherwise. Compare RedZeD active enumeration for H₁ and Dory's batched reduction for large sparse H₂. Include precomputed graphs, duplicate points, tied and cutoff grades, odd fields, and representative-producing calls before promoting any default. [RedZeD](https://arxiv.org/abs/2606.06310) · [Dory](https://pmc.ncbi.nlm.nih.gov/articles/PMC11105796/)
 4. **Measure GPU crossovers end to end.** Compare dense Rips against Ripser++, which reports up to 30× over original Ripser using GPU apparent-pair discovery. For cubical PH, benchmark cuCube on large 2D inputs and TopoGPU on matching 3D top-cell filtrations. TopoGPU reports a 53.2× average over CubicalRipser on RTX 4080 workloads. Record both resident-device time and host-to-host time, including transfers, synchronization, and peak VRAM. [Ripser++ paper](https://arxiv.org/abs/2003.07989) · [cuCube paper](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESA.2026.5) · [TopoGPU paper](https://arxiv.org/abs/2610.10959)
-5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Compare density-refined Mapper against giotto-tda and extend the fixtures to include lens computation. Reduce ToMATo process memory on smaller clouds. Benchmark repeated finite ToMATo cuts on prepared basins, using cutoffs with verified equivalent partitions for peer comparisons. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+5. **Extend alpha coverage and benchmark the rest of the ecosystem.** Measure GUDHI on fully coplanar and higher-dimensional alpha inputs, and profile the remaining gap against safe mode on regular grids. Compare density-refined Mapper against giotto-tda and extend the fixtures to include lens computation. Measure the ToMATo process peak by phase and reduce memory on smaller clouds. Compare exact diagram matching with GUDHI and tolerance-bounded matching with Hera. Include FastZigzag for offline barcodes and multipers/mpfree for equivalent bifiltration outputs. Keep Julia's existing Euler, nerve, density, bifiltration, and kernel benchmarks in the same release record. [GUDHI alpha](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html) · [GUDHI ToMATo](https://gudhi.inria.fr/python/latest/clustering.html) · [KeplerMapper](https://github.com/scikit-tda/kepler-mapper) · [giotto-tda](https://github.com/scikit-tda/giotto-tda) · [Hera](https://arxiv.org/abs/1606.03357) · [FastZigzag](https://arxiv.org/abs/2204.11080) · [multipers](https://davidlapous.github.io/multipers/source/multipers.html)
 
 Additional release baselines include TamerOp's Julia Rips and cubical engines. Its benchmarks report workload-dependent results against C++ Ripser and a 2.18× aggregate advantage over CubicalRipser across 48 image and volume requests. Keep direct peer results and published figures attached to their own fixtures and hardware. A release comparison should use reserved fixtures and report passes, failures, throughput, cold latency, and peak memory alongside warmed wall time. [TamerOp Rips benchmarks](https://www.tamerop.com/benchmarks/ripser_cpp.html) · [TamerOp cubical benchmarks](https://www.tamerop.com/benchmarks/cubicalripser.html)
 

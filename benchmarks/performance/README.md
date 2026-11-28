@@ -1036,6 +1036,53 @@ one call before timing batches of three complete workflows. Sample
 `Base.gc_num().total_time` at the graph-and-density, density-ranking and
 clustering boundaries to measure collector time per stage.
 
+### Repeated ToMATo prominence cuts
+
+Prepare `BEFORE_TOMATO_REPLAY` with ToMATo `2f2373d`. The optimized
+project uses ToMATo `c306493`. Both resolve MetricSpaces `735bab7`.
+Use the same Julia version and Python packages as the preceding
+point-cloud comparisons.
+
+```sh
+for spec in \
+    'million2d 1048576 2 .00239 uniform 963211 128' \
+    'uniform3d 262144 3 .024 uniform 198653 256' \
+    'large2d 524288 2 .00338 uniform 707089 128' \
+    'islands2d 131072 2 .0017 islands 411937 384'; do
+    read -r name points dimensions radius fixture seed repeats <<EOF
+$spec
+EOF
+    python "$B/compare_tomato_cuts.py" "$points" "$dimensions" "$radius" "$OUT/repeated-$name" \
+        --previous-project "$BEFORE_TOMATO_REPLAY" --cpu 10 --fixture "$fixture" --seed "$seed" \
+        --query-repeats "$repeats" >"$OUT/repeated-$name.jsonl"
+done
+```
+
+Each workflow runs six cutoffs from 0.5 through 5000.5 on the same density
+ranks. The previous Julia arm calls `tomato` at every cutoff. The
+prepared Julia arm calls `prepare_tomato` once and uses `tomato_labels`.
+The GUDHI arm fits once and changes `merge_threshold_` for each cutoff.
+The runner compares every partition up to label numbering and checks
+the raw densities and the entire graph. It measures the first six-cut
+workflow and the queries on an existing graph or prepared model. A
+separate Julia measurement reuses the same label vector with
+`tomato_labels!` after a garbage collection. The process peak is sampled
+after the first workflow.
+
+For the retained-size probe, prepare the `million2d` and `uniform3d`
+fixtures and measure the graph and prepared result separately with
+`Base.summarysize`.
+
+For the full-output Julia comparison, use `repeated-large2d/points.bin`
+with the same graph, density ranks and six cutoffs. Load the original
+`src/tomato algorithm.jl` from ToMATo `2f2373d` in a separate module with
+`MetricSpace`, `Graph` and `neighbors` imported from ToMATo. Compare the
+complete return values with `isequal` at each cutoff. On CPU 14, time
+four blocks with alternating order and a garbage collection before
+each arm. Use one series of six original calls and 32 series of six
+prepared calls per block. Build the graph and prepare the model
+before timing.
+
 ## Mapper with fixed lens intervals
 
 Use a baseline Julia environment that resolves TDAmapper at `33320ec`
