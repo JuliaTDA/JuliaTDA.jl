@@ -721,6 +721,72 @@ ordered Rips intervals and locations at 8,192 and 12,288 points.
 [Raw validation samples and source revisions](docs/maintenance/2026-11-29-rips-rectangular-validation-results.jsonl) ·
 [Reproduction protocol](benchmarks/performance/README.md#rectangular-distance-validation)
 
+#### SIMD filtering and stable grade sorting for Rips keys
+
+Each worker counts the eligible entries in its part of the upper triangle
+and allocates the exact number of keys. It then filters eight distances at
+a time and visits the retained endpoints in descending order. This puts
+the reversed endpoint bits in ascending order, so a stable radix sort on
+the four grade bytes preserves the original order of ties. Runs with at
+least 65,536 keys use the grade sort.
+
+| Resident Float32 distance matrix | Previous preparation | SIMD and grade sort | Paired 95% time ratio |
+|---|---:|---:|---:|
+| Sphere, 4,096, cutoff 0.12 | 11.21 ms | 9.37 ms | 0.805–0.859 |
+| Sphere, 4,096, cutoff 0.4 | 16.69 ms | 13.55 ms | 0.798–0.843 |
+| O(3), 4,096 | 18.79 ms | 15.07 ms | 0.776–0.818 |
+| O(3), 8,192 | 90.62 ms | 70.76 ms | 0.715–0.839 |
+| O(3), 12,288 | 184.37 ms | 143.47 ms | 0.728–0.812 |
+
+The timer includes matrix validation, counting, extraction, sorting, and
+merge. The new preparation finished first in all 40 paired blocks and
+produced the same sorted keys after each call. The shortest batch took
+249 ms. The six end-to-end blocks used 22 timed calls per worker. The
+large O(3) verification reproduced 36,694 ordered intervals and locations
+and the exact weighted graphs.
+
+| Exact H₀–H₃ over F₂, 4,096-point sphere | Previous Julia | SIMD and grade sort | Perseus 6.1.0 |
+|---|---:|---:|---:|
+| Cutoff 0.12 | 30.74 ms | **27.98 ms** | 137.82 ms |
+| Cutoff 0.4 | 99.10 ms | **92.75 ms** | 261.98 ms |
+
+Separate probes tried three radix widths, a branchless writer, and a
+Julia scalar mask for the eight distances. On O(3) at 12,288 points, a
+single-pass growable collector used 167–175 MB per call, compared with
+115 MB with exact reservation. [Raw timings and exact checks](docs/maintenance/2026-11-29-rips-grade-sort-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#rips-simd-filtering-and-grade-sort)
+
+#### Skipping empty neighborhood words in sparse Rips collapse
+
+A connected component with 2,048–4,096 vertices and mean degree at most
+32 uses one UInt64 summary per vertex. The summary identifies the
+nonempty words in each vertex's current neighborhood. The sweep visits
+shared words and candidate witnesses in their original order, and clears
+a summary bit whenever it empties the corresponding word.
+
+| Sparse matrix | Previous collapse stage | Word summaries | Paired 95% time ratio |
+|---|---:|---:|---:|
+| Sphere, 4,096, cutoff 0.12 | 13.25 ms | 10.95 ms | 0.751–0.926 |
+| O(3), 8,192, cutoff 0.65 | 35.40 ms | 28.91 ms | 0.792–0.856 |
+
+The shortest stage batches took 308 and 420 ms respectively. Allocation
+increased by 32,840 bytes on the sphere and 65,680 bytes on O(3). The
+dense control kept the previous traversal and had a paired ratio interval
+of 0.831–1.187. Both sparse cases preserved the weighted graph and ordered
+intervals and locations.
+
+| Exact H₀–H₃, SIMD keys and sparse frontier integrated | Previous Julia | Integrated Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|
+| Sphere, 4,096, cutoff 0.12 | 25.48 ms | **20.70 ms** | 130.58 ms |
+| O(3), 8,192, cutoff 0.65 | 107.07 ms | **92.80 ms** | 372.36 ms |
+
+The integrated revision finished first in all six blocks on both inputs.
+The shortest batches took 329 ms and 1.474 s. The 95% intervals for the
+integrated-to-previous time ratios were 0.797–0.834 and 0.858–0.877.
+All 49 fast backend test
+sets passed on Julia 1.12.5. [Samples and exact checks](docs/maintenance/2026-11-29-rips-sparse-frontier-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#sparse-rips-collapse-frontier)
+
 ### Cubical follow-up
 
 TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.
@@ -1755,6 +1821,36 @@ exercises concurrent calls with different shapes and numeric types.
 [Raw timings and exact checks](docs/maintenance/2026-11-29-cubical-projection-workspace-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#reusing-temporary-cubical-pivots-and-supports)
 
+#### Deferred cubemap for 2D lower-star persistence
+
+`ripserer(Cubical, image; alg=:cubical_union_find)` on eligible matrices
+computes each required square grade directly from its four vertices. It
+stores a snapshot of the input for the returned filtration and expands
+the cubemap on first access. The returned diagrams still contain ordered
+birth and death cells.
+
+| 2D Float64 image | Previous Julia | Deferred map | FlashCubical 0.1.0 |
+|---|---:|---:|---:|
+| Lena 1,024² | 48.94 ms | **37.24 ms** | 55.23 ms |
+| Enlarged Lena 2,048² | 188.50 ms | **132.34 ms** | 210.74 ms |
+| Uniform 1,024² | 124.81 ms | 117.09 ms | **97.54 ms** |
+
+The six resident-worker blocks at Lena 2,048² had batches of at least
+763 ms. All 40,615 endpoints agreed with FlashCubical. The two Julia
+revisions also agreed on the ordered locations. Julia's managed allocation
+per call fell from 214.48 to 113.88 MB, and the median cumulative worker
+RSS fell from 1,107 to 833 MiB. The timer covers calls from the resident
+image to barcodes with locations. Cubemap access and verification are
+outside the timer. A separate Bonsai 128³ control matched all 48,222
+ordered intervals and locations, with a paired time ratio interval of
+0.928–1.053.
+
+On uniform 1,024², an instrumented run spent 27.3 ms in lower-star
+preparation and 17.9 ms in building and ordering diagrams, compared with
+5.4 ms in event sorting. The shortest batch of summed stages took 703 ms.
+[Timings, exact checks, and controls](docs/maintenance/2026-11-29-cubical-deferred-image-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#deferred-2d-cubemap)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
@@ -1993,6 +2089,29 @@ edges and one private deletion edge per row. The regression checks cover
 220 integer-coordinate cancellation cases. [Raw timings and validation](docs/maintenance/2026-11-27-wasserstein-sparse-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#sparse-wasserstein-matching-on-general-diagrams) ·
 [SciPy sparse assignment](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.min_weight_full_bipartite_matching.html)
+
+### Persistence-weighted Gaussian Gram matrices
+
+The default-weight Gram matrix prepares the finite coordinates and
+weights once per diagram. The outer Gaussian also computes each
+diagram's squared embedding norm once. Pairwise custom weights use the
+existing callable kernel path. All measured Julia matrices had the same
+entries as the previous version.
+
+| Ragged Float64 diagrams, outer Gaussian | Previous Julia | Cached Julia | Per-call allocation before / after |
+|---|---:|---:|---:|
+| 64 with about 96 intervals | 160.73 ms | **66.50 ms** | 98.52 / 0.42 MB |
+| 96 with about 192 intervals | 1.245 s | **0.505 s** | 527.12 / 1.45 MB |
+| 32 with one 1,536-interval diagram | 370.67 ms | **12.71 ms** | 21.59 / 0.18 MB |
+
+The two-thread large-input comparisons each used eight paired blocks,
+with shortest batches of 218 and 686 ms respectively. In a separate series
+on the same cores, GUDHI 3.13.0's inner Gram with the equivalent outer
+transformation in NumPy took 0.531 s on the 64-diagram input and 2.232 s
+on the 96-diagram input at its fastest tested worker counts. The largest
+absolute entry difference was 1.05 × 10⁻¹⁴. [Raw timings, controls, and tests](docs/maintenance/2026-11-29-weighted-gaussian-gram-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#weighted-gaussian-gram-matrices) ·
+[GUDHI kernel source](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/kernel_methods.html)
 
 ### ToMATo clustering on supplied graphs
 

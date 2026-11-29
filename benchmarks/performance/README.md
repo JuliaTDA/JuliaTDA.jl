@@ -418,6 +418,60 @@ that each call succeeds and take the median of the eight block means.
 The samples include the prototype with a lower size gate and the final
 gate at 8,192 vertices.
 
+### Rips SIMD filtering and grade sort
+
+Resolve `BEFORE_RIPS_GRADE_SORT` at TDARipserer `ee1b06a` and
+`AFTER_RIPS_GRADE_SORT` at `f11af18`. Run the exact comparison with the
+same 4,096-point Float32 sphere matrix and seed for both cutoffs.
+
+```sh
+python "$B/scale_rips.py" "$OUT/rips-grade-sort" --resident \
+    --case sphere-4096-sparse --case sphere-4096 --fixture-seed 20261126 \
+    --cpus 0,2 --samples-per-block 22 --passes 10 --no-interactive-thread \
+    --baseline-project "$BEFORE_RIPS_GRADE_SORT" \
+    --julia-project "$AFTER_RIPS_GRADE_SORT"
+```
+
+For the isolated preparation stage, load the old worker's
+`_collect_backward_edge_keys` under a separate name in the current
+package. Call `_check_distance_matrix`, split columns by upper-triangle
+area at `isqrt(n^2 ÷ 2)`, and time the two collectors and the merge on
+the retained matrix. Alternate the first arm across eight blocks and
+require equality of every sorted key vector. Use 4, 6, and 18 calls per
+arm on O(3) at 12,288, 8,192, and 4,096 points respectively, plus 28 and
+22 calls on the sphere at cutoffs 0.12 and 0.4. The O(3) fixtures use
+the same fixture generator and seed as the sphere.
+
+### Sparse Rips collapse frontier
+
+Use TDARipserer `ee1b06a` and the isolated frontier change `6cd7fd1` to
+measure the change on its own. Use `8f9520f` to exercise the integrated
+version with SIMD collection and grade sorting. Generate the 4,096-point
+sphere and 8,192-point O(3) matrices with `prepare_fixtures` and seed
+20261126. The sparse cutoffs are 0.12 for the sphere and 0.65 for O(3).
+The existing `o3-8192` fixture can use a second case with cutoff 0.65.
+
+For the collapse stage, prepare the keys once and run the weighted graph
+construction with ten passes. On CPUs 12 and 14, alternate the two arms
+in six paired blocks. Compare the CSC pointers, row indices and weights
+after each stage call. For the public path, also compare exact H₀–H₃
+intervals and their ordered simplex locations. The sphere at cutoff 0.4
+serves as a control for the sparse degree gate.
+
+Run the combined comparison with `AFTER_RIPS_FRONTIER` resolved at
+`8f9520f` and `BEFORE_RIPS_GRADE_SORT` resolved at `ee1b06a`.
+
+```sh
+PYTHONPATH="$B" python -c '
+import scale_rips
+scale_rips.CASES["o3-8192-sparse"] = (8192, 0.65, 10, "Int")
+scale_rips.main()
+' "$OUT/rips-sparse-frontier" --resident --case sphere-4096-sparse \
+    --case o3-8192-sparse --fixture-seed 20261126 --cpus 0,2 \
+    --samples-per-block 16 --passes 10 --no-interactive-thread \
+    --baseline-project "$BEFORE_RIPS_GRADE_SORT" --julia-project "$AFTER_RIPS_FRONTIER"
+```
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.
@@ -680,6 +734,38 @@ for params in '1 inf 8' '2 2 4'; do
         "$OUT/matching-clustered-left.bin" "$OUT/matching-clustered-right.bin" 7 "$p" "$q" "$batch"
 done
 ```
+
+### Weighted Gaussian Gram matrices
+
+Use TDAPersistenceDiagrams `35449a8`, Julia 1.12.5, and two workers pinned
+to CPUs 12 and 14. Compare the existing generic pairwise traversal
+`TDAPersistenceDiagrams._kernel_matrix(kernel, diagrams, true, true)` with
+`kernel_matrix(kernel, diagrams; threaded=true)`. Check every computed
+matrix with `isequal` against the first result.
+
+```julia
+using Random, TDAPersistenceDiagrams
+
+function weighted_fixture(n, m, seed)
+    rng = Xoshiro(seed)
+    diagrams = [PersistenceDiagram([(b, b + rand(rng))
+        for b in rand(rng, rand(rng, (m ÷ 2):(3m ÷ 2)))]) for _ in 1:n]
+    diagrams[1] = PersistenceDiagram([(0.0, Inf)])
+    diagrams[2] = PersistenceDiagram(Tuple{Float64,Float64}[])
+    diagrams[3] = PersistenceDiagram([(0.1, 0.1), (-0.0, 0.0), (0.1, 0.2), (0.1, 0.2)])
+    return diagrams
+end
+```
+
+Use `(n, m, seed, bandwidth)` of `(64, 96, 7820481, 60.0)` and
+`(96, 192, 187004, 100.0)`. Set `sigma=0.32`, `C=1.4`, and `power=2.5`.
+Alternate arm order over eight blocks with four calls per arm for the
+first fixture and two for the second. For GUDHI 3.13.0, compute the exact
+inner Gram with weight `atan(1.4 * persistence^2.5)` and bandwidth 0.32,
+excluding infinite deaths. Insert zero rows and columns for empty
+diagrams, multiply by `sqrt(2π) * 0.32`, and apply the outer Gaussian to
+`max(0, K[i,i] + K[j,j] - 2K[i,j])`. Time this equivalent calculation
+in a separate series on the same cores with `n_jobs` of 1 and 2.
 
 ## Cubical optimization follow-up
 
@@ -1180,6 +1266,25 @@ done
 Run `--verify-only` on those two inputs. Also verify uniform 128³ with
 763,380 intervals. Summarize the medians of the six worker means after
 the two warm-up calls. The 128³ fixture checks the uncached reduction.
+
+#### Deferred 2D cubemap
+
+Use TDARipserer `ee1b06a` and `ab37f7e` for the previous and deferred
+implementations and FlashCubical 0.1.0 for the peer. Read the Lena
+1,024² and enlarged 2,048² DIPHA fixtures as Float64, skipping the first
+48 bytes. Generate the uniform 1,024² fixture with NumPy
+`default_rng(173002).random(1024**2)`. Use column-major shape when loading
+all three images.
+
+In each Julia worker, time `ripserer(Cubical, image; alg=:cubical_union_find,
+dim_max=1)`. Time `flash_cubical.compute(image)` in the peer worker.
+Start one worker per arm on CPU 8, export each first barcode, and run a
+second untimed call. Compare sorted endpoints and dimensions for all
+three workers and ordered root locations between the two Julia workers.
+Run the six orders of the three arms. Check interval counts after each
+timed call. Keep export and materializing the cubemap outside the timer.
+The raw archive includes the call counts and the cumulative `VmHWM`
+samples from the worker processes.
 
 ## Alpha complex follow-up
 
