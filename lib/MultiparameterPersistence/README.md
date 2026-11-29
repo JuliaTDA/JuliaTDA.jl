@@ -54,6 +54,8 @@ features in that dimension can die.
 
 `presentation_chain_bound` checks an explicit chain of bigraded F₂ presentations and returns its exact rational cost. `verify_presentation_chain` checks whether that chain fits a budget, including equality. An isomorphism witness at a junction can change the numbers of generators and relations. [Worked example and witness format](docs/src/api.md#certify-a-bound-on-1-presentation-distance)
 
+`free_presentation_matching` finds the exact distance and an optimal matching for any two finite free bigraded modules. On general presentations, `presentation_distance_lower_bound` supplies a lower bound that can certify optimality when a chain attains it. [Free module example](docs/src/api.md#find-an-optimal-matching-of-free-modules)
+
 ## Read the documentation
 
 - [Start here](docs/src/index.md): two parameters, package scope, and installation.

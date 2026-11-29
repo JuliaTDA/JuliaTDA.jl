@@ -33,6 +33,29 @@ The two lift matrices may be rectangular. At each generator birth any isomorphis
 
 A valid chain establishes an upper bound. Rejecting a witness or exceeding its budget leaves open whether another chain is cheaper. Constructing an optimal chain is a separate search problem.
 
+## Find an optimal matching of free modules
+
+A free bigraded module has one independent summand per listed birth grade, persisting at every larger grade. `free_presentation_matching` finds the exact 1-presentation distance and a bijection realizing it. The coordinates must be integers or finite rationals. For unequal ranks the distance is infinite.
+
+```@example free_matching
+using MultiparameterPersistence
+source = [(0, 0), (1, 1)]
+target = [(0, 1), (1, 0)]
+result = free_presentation_matching(source, target)
+@assert result.distance == 2
+@assert sort(result.matching) == [1, 2]
+```
+
+Each coordinate has the same list of births at these endpoints. The joint matching still pays two units. Its cost is optimal even among paths through modules with relations. The solver uses a dense cubic-time assignment with exact rational arithmetic.
+
+For arbitrary presentations, `presentation_distance_lower_bound` compares the first- and second-coordinate image filtrations in each module’s terminal vector space. Their intersection dimensions determine a multiset of grades. Matching those multisets bounds the distance from below. A chain whose verified cost equals that bound therefore certifies the exact distance. Modules with zero terminal rank can have the same empty multiset throughout, so this bound can miss transient features entirely.
+
+```@example free_matching
+P = BigradedPresentation([(0, 0), (1, 0)], [(1, 0)], reshape([1, 1], 2, 1))
+Q = BigradedPresentation([(1//3, 0)], [], zeros(Int, 1, 0))
+@assert presentation_distance_lower_bound(P, Q) == 1//3
+```
+
 ```@index
 ```
 
