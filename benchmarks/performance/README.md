@@ -226,6 +226,8 @@ one warm-up call in each process. It still runs all six orderings and
 validates each timed call against that process's cold barcode. The runner
 compares a saved Float32 barcode from each block across all arms. Use
 `--samples-per-block` to keep batches long enough for the fixture.
+Use `--threads` to give each implementation the same worker count. The
+default is two workers.
 
 Resident rows record the worker PID and the cumulative peak RSS at the
 end of each block. All three workers may retain input or heap memory,
@@ -441,6 +443,31 @@ require equality of every sorted key vector. Use 4, 6, and 18 calls per
 arm on O(3) at 12,288, 8,192, and 4,096 points respectively, plus 28 and
 22 calls on the sphere at cutoffs 0.12 and 0.4. The O(3) fixtures use
 the same fixture generator and seed as the sphere.
+
+### Four-worker Rips matrix preparation
+
+Resolve `BEFORE_RIPS_QUARTERS` at TDARipserer `8f9520f` and
+`AFTER_RIPS_QUARTERS` at `1251fd3`. Use the same four physical cores and
+four Julia threads for both revisions. The earlier preparation uses two
+of those workers.
+
+```sh
+python "$B/scale_rips.py" "$OUT/rips-quarters" --resident --case o3-8192 \
+    --baseline-project "$BEFORE_RIPS_QUARTERS" --julia-project "$AFTER_RIPS_QUARTERS" \
+    --cpus 0,2,10,14 --threads 4 --samples-per-block 3 --passes 10 \
+    --fixture-seed 20261126 --no-interactive-thread
+python "$B/scale_rips.py" "$OUT/rips-quarters-large" --resident --case o3-12288 \
+    --baseline-project "$BEFORE_RIPS_QUARTERS" --julia-project "$AFTER_RIPS_QUARTERS" \
+    --cpus 4,6,10,14 --threads 4 --samples-per-block 2 --passes 10 \
+    --fixture-seed 20261126 --no-interactive-thread
+```
+
+For preparation alone, load the two-worker distance check and packed key
+collector under separate names in a process with the current package.
+Time validation, extraction, sorting, and merge together on the resident
+matrix. Alternate arms in eight paired blocks. Use nine calls per arm at
+8,192 vertices, six at 12,288, and 24 on the 4,096-point sphere control.
+Compare the entire key vector after every call.
 
 ### Sparse Rips collapse frontier
 
@@ -1286,6 +1313,19 @@ timed call. Keep export and materializing the cubemap outside the timer.
 The raw archive includes the call counts and the cumulative `VmHWM`
 samples from the worker processes.
 
+#### Parallel 2D preparation and compact intervals
+
+Repeat the deferred 2D comparison on uniform 1,024² and enlarged Lena
+2,048², with TDARipserer `8f9520f` and `5e290f5`. Use two Julia workers and
+the same affinity for all arms. Use eight calls per block on the uniform
+image and six on Lena. The performance-core affinity was `0,2`; a second
+series used `16,18` on efficiency cores. Compare completed barcodes from
+every worker before timing and verify the interval counts on each call.
+The one-worker repeat used the uniform image and CPU 2, with the same
+eight calls per arm and block.
+The preparation-only and compact-output-only controls use `fc0e9fd` and
+`d5251f3` respectively.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)
@@ -1596,6 +1636,32 @@ For the package-cache probe, time
 project on CPU 24 with a fresh first depot and a shared depot
 containing the dependency caches. Sum the sizes of the `.ji`
 and `.so` files in each fresh ToMATo cache.
+
+### Grid density and spatial adjacency in ToMATo
+
+Resolve ToMATo `a52d410`, `a14b35f`, and `4be3fe9` with the same
+MetricSpaces `b8de5a2` and NearestNeighbors 0.4.27. Use one resident
+Julia 1.12.5 worker per revision on CPU 12 and run all six arm orders.
+Generate coordinate matrices with `rand(Xoshiro(seed), Float64, D, n)`.
+The uniform runs used `(n, D, radius, seed)` of `(1048576, 2, .00239,
+963211)`, `(524288, 2, .00338, 707089)`, and `(262144, 3, .024, 198653)`.
+For the 131,072-point islands, use radius .0068 and seed 411937. Scale the
+points by 0.2 and add `(i % 4, (i ÷ 4) % 4)` to column `i`.
+
+Time `prepare_tomato(X, radius; k=10)` and `tomato_labels` at cutoffs
+0, 1, 2, 4, 8, and 16. Check the raw density vector and every ordered
+adjacency list, and compare both labels and merge diagrams at each cutoff
+outside the timer. The archive records repetition counts per fixture.
+
+For the separate SciPy and GUDHI comparison, set both Julia projects to
+use direct preparation. The runner uses the NumPy fixture and converts the
+raw densities to ranks before the six cuts.
+
+```sh
+python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/tomato-grid-peer" \
+    --previous-project "$BEFORE_TOMATO_GRID" --julia-project "$AFTER_TOMATO_GRID" \
+    --previous-direct --cpu 8 --fixture uniform --seed 963211
+```
 
 ## Mapper with fixed lens intervals
 

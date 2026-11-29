@@ -138,7 +138,7 @@ def benchmark(args, case):
     base.mkdir(exist_ok=True)
     prefix = ["taskset", "-c", args.cpus]
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
-    julia_threads = "2,0" if args.no_interactive_thread else "2"
+    julia_threads = f"{args.threads},0" if args.no_interactive_thread else str(args.threads)
     # One cold call and an additional warm-up call precede the timed samples.
     repeats = args.samples_per_block + 1
     common = [str(n), "3", str(cutoff)]
@@ -149,7 +149,7 @@ def benchmark(args, case):
     def command(arm, output):
         if arm == "perseus":
             return prefix + [sys.executable, HERE / "peers.py", "rips", "perseus",
-                             matrix, output, *common, "2", str(repeats)]
+                             matrix, output, *common, str(args.threads), str(repeats)]
         return prefix + ["julia", "--startup-file=no", "-t", julia_threads,
                          f"--project={projects[arm]}", HERE / "bench.jl", "rips",
                          "parallel-iterated-collapse", matrix, "-", output, *common, *collapse_options]
@@ -202,7 +202,7 @@ def benchmark(args, case):
                     "block": block,
                     "order": order,
                     "cpu_affinity": args.cpus,
-                    "threads": 2,
+                    "threads": args.threads,
                     "julia_threads_argument": julia_threads if arm != "perseus" else None,
                     "julia_index_type": julia_index if arm != "perseus" else None,
                     "vertices": n,
@@ -232,6 +232,8 @@ def main():
     parser.add_argument("--baseline-project", type=Path, required=True)
     parser.add_argument("--julia-project", type=Path, default=HERE.parents[1])
     parser.add_argument("--cpus", default="10,12")
+    parser.add_argument("--threads", type=int, default=2,
+                        help="worker threads per implementation")
     parser.add_argument("--case", action="append", choices=CASES)
     parser.add_argument("--samples-per-block", type=int, default=3)
     parser.add_argument("--fixture-seed", type=int, default=FIXTURE_SEED)
@@ -239,10 +241,12 @@ def main():
     parser.add_argument("--resident", action="store_true",
                         help="reuse a warmed worker per arm and fixture across all six blocks")
     parser.add_argument("--no-interactive-thread", action="store_true",
-                        help="use explicit two-worker, zero-interactive mode on Julia 1.12+")
+                        help="use explicit zero-interactive mode on Julia 1.12+")
     args = parser.parse_args()
     if args.samples_per_block < 1:
         parser.error("at least one timed sample per block is required")
+    if args.threads < 1:
+        parser.error("at least one worker thread is required")
     if args.passes is not None and args.passes < 1:
         parser.error("at least one backward collapse pass is required")
     args.output = args.output.resolve()

@@ -756,6 +756,38 @@ single-pass growable collector used 167–175 MB per call, compared with
 115 MB with exact reservation. [Raw timings and exact checks](docs/maintenance/2026-11-29-rips-grade-sort-results.jsonl) ·
 [Reproduction protocol](benchmarks/performance/README.md#rips-simd-filtering-and-grade-sort)
 
+#### Four-worker preparation for large Rips matrices
+
+With at least four Julia workers and 8,192 vertices, validation and
+packed-key extraction split the upper triangle by area into four column
+ranges. Each packed run is sorted locally. The merge finds three ranks
+across all four runs and lets each worker write a disjoint slice of one
+output vector. The pairwise merge tree tested in the pilot used about
+38 MB more per call at 12,288 points.
+
+| Resident Float32 input | Two-worker preparation | Four-worker preparation | Paired 95% time ratio |
+|---|---:|---:|---:|
+| O(3), 8,192 points | 66.93 ms | **41.68 ms** | 0.590–0.684 |
+| O(3), 12,288 points | 148.98 ms | **104.05 ms** | 0.637–0.714 |
+| Sphere, 4,096 points, unchanged worker count | 12.25 ms | 12.37 ms | 0.977–1.030 |
+
+Each O(3) case won all eight paired blocks on the same four physical
+cores, with shortest batches of 350 and 547 ms. Each call produced the
+same sorted keys. At 12,288 points, managed allocation stayed near 115 MB
+per call. Exact public-path checks covered 36,694 ordered Rips intervals
+and locations and their weighted collapsed graphs across both O(3) inputs.
+
+| Complete exact H₀–H₃, four Julia and peer workers | Previous Julia | Current Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|
+| O(3), 8,192 points | 1.167 s | 1.092 s | 2.233 s |
+| O(3), 12,288 points | 2.858 s | 2.800 s | 4.738 s |
+
+The paired intervals between Julia revisions included 1 on both
+complete workloads. Julia finished first in all 12 blocks against
+Perseus. The shortest batches took 3.19 s and 5.24 s respectively.
+[Samples and exact checks](docs/maintenance/2026-11-29-rips-four-worker-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#four-worker-rips-matrix-preparation)
+
 #### Skipping empty neighborhood words in sparse Rips collapse
 
 A connected component with 2,048–4,096 vertices and mean degree at most
@@ -1851,6 +1883,33 @@ preparation and 17.9 ms in building and ordering diagrams, compared with
 [Timings, exact checks, and controls](docs/maintenance/2026-11-29-cubical-deferred-image-results.jsonl) ·
 [Reproduction protocol](benchmarks/performance/README.md#deferred-2d-cubemap)
 
+#### Parallel lower stars and compact 2D interval records
+
+The deferred-image path vectorizes the mask comparisons across interior
+rows and writes the lower-star projection in two strips on large inputs.
+Each square's latest vertex writes its parent and grade. On large floating
+images with uncompressed grades, the sweeps keep typed cell pairs and
+sort the durations before constructing the located intervals.
+
+| Public 2D path, two performance cores | Previous Julia | Both changes | FlashCubical 0.1.0 |
+|---|---:|---:|---:|
+| Uniform 1,024² | 101.72 ms | **89.76 ms** | 101.71 ms |
+| Enlarged Lena 2,048² | 117.86 ms | **102.68 ms** | 203.71 ms |
+
+Julia finished first in all six blocks on both inputs, with shortest
+batches of 668 and 531 ms. The Julia-to-FlashCubical paired intervals
+were 0.839–0.893 and 0.428–0.526. Verification matched all 366,529 interval
+endpoints against FlashCubical and preserved the ordered Julia locations.
+A second series on two efficiency cores confirmed both comparisons.
+With one Julia worker on CPU 2, the uniform image took 100.15 ms in the
+baseline and 82.67 ms after both changes, against 90.29 ms in FlashCubical.
+The combined revision finished first in all six blocks in that repeat.
+On the uniform image, managed allocations fell from 90.85 to 80.58 MB per
+call and the cumulative worker peak RSS rose from 740 to 810 MiB on the
+two performance cores. The
+51 fast backend test sets passed on Julia 1.12.5. [Component and integrated measurements](docs/maintenance/2026-11-29-cubical-strips-and-records-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#parallel-2d-preparation-and-compact-intervals)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
@@ -2437,6 +2496,39 @@ building the ToMATo cache took
 
 [Raw timings, memory and partition hashes](docs/maintenance/2026-11-27-tomato-direct-preparation-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#direct-tomato-preparation-from-coordinates)
+
+#### Reusing the radius grid for missing density ranks
+
+When relatively few density ranks remain unresolved after scanning the
+initial graph, ToMATo searches enlarged local boxes in the existing grid.
+The accepted rank must be strictly interior to the search radius and
+separated from nearby ranks by the rounding margin. Remaining and
+ambiguous queries use the distance tree. On eligible 2D grids, writing
+neighbor rows in spatial order keeps the entries contiguous while
+preserving the original vertex IDs and sorted neighbor lists.
+
+| Direct preparation and six cuts, one Julia worker | Previous | Grid density | Grid density and ordered rows |
+|---|---:|---:|---:|
+| Uniform 2D, 1,048,576 points | 1.733 s | 1.474 s | **1.344 s** |
+| Uniform 2D, 524,288 points | 752.5 ms | 641.0 ms | **587.6 ms** |
+| Uniform 3D, 262,144 points | 393.6 ms | 347.0 ms | **334.0 ms** |
+| Islands in 2D, 131,072 points | 178.7 ms | 158.0 ms | **151.7 ms** |
+
+The combined revision finished first against the baseline in all 24
+blocks. The million-point batches took at least 1.254 s, and allocated
+bytes per call fell from 232.44 to 197.88 MB. The checks matched the
+ordered adjacency, raw densities, six partitions, and merge diagrams.
+The 3D case exercises the density change. All 330 package assertions
+passed on Julia 1.10.10 and 1.12.5, along with 54 threaded boundary
+checks.
+
+On a separate 1,048,576-point NumPy fixture with density ranks, both Julia
+arms used direct preparation. The times for preparing and querying six
+cuts were 1.698 s in the previous revision, 1.312 s in the combined
+revision, and 4.274 s in SciPy 1.17.1 with GUDHI 3.13.0. All six partitions
+matched in every block. The combined revision won all six blocks against
+both arms. [Samples, fingerprints, and controls](docs/maintenance/2026-11-29-tomato-grid-density-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#grid-density-and-spatial-adjacency-in-tomato)
 
 ### Mapper with fixed lens intervals
 

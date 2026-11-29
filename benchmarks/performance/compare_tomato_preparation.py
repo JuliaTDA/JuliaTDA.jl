@@ -93,8 +93,9 @@ def compare(args):
         return ["julia", "--startup-file=no", "-t1", f"--project={project.resolve()}",
                 "-e", JULIA_WORKER, *details, arm, mode, *thresholds]
 
+    previous_mode = "compact" if args.previous_direct else "previous"
     commands = {
-        "previous": julia(args.previous_project, "previous"),
+        "previous": julia(args.previous_project, previous_mode),
         "compact": julia(args.julia_project, "compact"),
     }
     if not args.cold:
@@ -152,6 +153,8 @@ if __name__ == "__main__":
     parser.add_argument("radius", type=float)
     parser.add_argument("output", type=Path)
     parser.add_argument("--previous-project", type=Path, required=True)
+    parser.add_argument("--previous-direct", action="store_true",
+                        help="use direct preparation in both Julia arms")
     parser.add_argument("--julia-project", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--fixture", choices=("uniform", "islands"), default="uniform")
     parser.add_argument("--seed", type=int, required=True)
