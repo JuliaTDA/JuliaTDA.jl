@@ -12,6 +12,8 @@ using CairoMakie
 
 DocMeta.setdocmeta!(JuliaTDA, :DocTestSetup, :(using JuliaTDA); recursive = true)
 
+prettyurls = get(ENV, "CI", "false") == "true"
+
 makedocs(;
     # Include the constituent modules so Documenter accepts the docstrings that
     # the API page surfaces from them (they are re-exported by JuliaTDA).
@@ -39,16 +41,17 @@ makedocs(;
     # docs.)
     warnonly = [:cross_references, :docs_block],
     format = Documenter.HTML(;
-        prettyurls = get(ENV, "CI", "false") == "true",
+        prettyurls = prettyurls,
         canonical = "https://JuliaTDA.github.io/JuliaTDA.jl",
         repolink = "https://github.com/JuliaTDA/JuliaTDA.jl",
         edit_link = "main",
-        assets = String[],
+        assets = ["assets/showcase-card.css"],
     ),
     pages = [
         "Home" => "index.md",
         "Your first shape analysis" => "getting_started.md",
         "Choosing a workflow" => "workflows.md",
+        "Coming from Python or R?" => "migration.md",
         "JuliaTDA Studio" => "studio.md",
         "Reading topological results" => "concepts.md",
         "Examples" => [
@@ -68,6 +71,14 @@ makedocs(;
         ],
     ],
 )
+
+include("build_showcase.jl")
+build_showcase(joinpath(@__DIR__, "build", "assets", "showcase"); prettyurls)
+
+# Publish the bundled package's standalone manual in the umbrella deployment.
+multiparameter_docs = joinpath(@__DIR__, "..", "lib", "MultiparameterPersistence", "docs")
+include(joinpath(multiparameter_docs, "make.jl"))
+cp(joinpath(multiparameter_docs, "build"), joinpath(@__DIR__, "build", "multiparameter"); force=true)
 
 if get(ENV, "JULIATDA_DOCS_DEPLOY", "false") == "true"
     deploydocs(;

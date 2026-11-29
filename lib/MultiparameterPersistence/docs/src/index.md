@@ -4,6 +4,10 @@
 CurrentModule = MultiparameterPersistence
 ```
 
+**See a loop appear and fill at a fixed distance.** Follow two paths across the same bifiltration in [A loop needs the right distance and level](examples/loop_window.md).
+
+![A path closes into a square and is filled by adding a central point. The H1 grid highlights the grade with a loop.](assets/loop-window.png)
+
 A single Rips scale asks whether nearby points form connected pieces or holes.
 But scale alone cannot express “connect nearby points **while also excluding
 points with a high outlier score**.” A function-Rips bifiltration keeps both

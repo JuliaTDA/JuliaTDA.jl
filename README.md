@@ -16,6 +16,12 @@ Makie-based plotting, persistent homology, persistence-diagram tooling /
 vectorizations, statistical inference, ToMATo clustering, and the bundled
 two-parameter reference algorithms.
 
+## Interactive gallery
+
+Sweep through the brightness levels of the M87* image, find a football player
+in a Mapper graph, or turn a time series into a point cloud.
+[Open the JuliaTDA gallery](https://JuliaTDA.github.io/JuliaTDA.jl/dev/assets/showcase/index.html).
+
 ## Visual workbench
 
 [MapperStudio](https://github.com/JuliaTDA/MapperStudio.jl) is a local, browser-based Mapper
