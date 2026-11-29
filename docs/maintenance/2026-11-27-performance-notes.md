@@ -117,6 +117,37 @@ O commit `059d159` também adia a criação dos intervalos H₀ e H₂. A rodada
 
 A validação seguinte completou os seis blocos em 208³, 256³ e Bonsai 128³. O branch local `experiment/cubical-packed-tails` guarda a versão `2f67237`, usada como referência para medir a ordenação dos registros. [Validação cúbica](../../PERFORMANCE_ROADMAP.md#compact-pivots-and-deferred-interval-records)
 
+## Persistência por pixels, diagramas e Alpha em cargas maiores
+
+| Operação e entrada | Julia anterior | Julia otimizado | Concorrente na mesma rodada | Menor lote |
+|---|---:|---:|---:|---:|
+| Persistência por pixels H₀–H₁, imagem uniforme 512 × 640 | — | 41,85 ms | CubicalRipser 61,80 ms · TopoGPU 229,26 ms | 279 ms |
+| Persistência por pixels H₀–H₁, Lena 1024² | — | 71,88 ms | CubicalRipser 199,08 ms · TopoGPU 213,89 ms | 471 ms |
+| Alpha H₀–H₂, 16.384 pontos planares com coordenadas 3D | 76,86 ms em projeção explícita | 74,03 ms | GUDHI safe 372,91 ms | 433 ms |
+| Fisher, H₁ de Bonsai, 5.871 × 25.117 intervalos | 30,352 s | **223,26 ms** | — | 424 ms |
+| Fisher, recorte de Bonsai com 1.024 × 2.048 intervalos | 219,35 ms | **17,40 ms** | GUDHI 579,91 ms | 429 ms |
+| Fisher, conjunto independente com 3.072 intervalos por lado | 679,19 ms | **349,71 ms** | — | 348 ms |
+| Imagem de persistência, Bonsai com 25.117 intervalos, 128² pixels | 2,769 s | **513,79 ms** | — | 492 ms |
+| Imagem de persistência, 4.096 intervalos, 64² pixels | 108,97 ms | **73,16 ms** | GUDHI 176,41 ms | 426 ms |
+
+A comparação por pixels inclui 100.984 intervalos na imagem uniforme e 40.539 na Lena. Os três programas produziram exatamente os mesmos intervalos positivos e essenciais em H₀ e H₁. As seis ordens de execução foram balanceadas. Julia 1.12.5 e CubicalRipser 0.0.38 usaram um núcleo. TopoGPU 2.0.0 usou a RTX 4070 Laptop. O tempo de Julia inclui a subdivisão para passar da filtragem por pixels à filtragem por vértices de TDARipserer `66c8bd2`. Cada célula anterior ganha um vértice no centro com a menor nota dos pixels incidentes. A Lena foi quantizada em bytes a partir do arquivo DIPHA e a mesma matriz foi entregue a todos os programas. [Amostras e hashes](2026-11-29-topogpu-top-cell-results.jsonl) · [API do TopoGPU](https://gpu-computation-of-persistent-homology-for-image-data.readthedocs.io/en/latest/quickstart.html)
+
+O Alpha em `40b4ad5` triangula nos dois eixos ativos quando uma coordenada é constante e conserva as coordenadas 3D para localização. A projeção explícita e a versão nova retornaram os mesmos graus e localizações ordenadas. GUDHI 3.13.0 retornou os mesmos 32.642 intervalos com diferença máxima de 7,22 × 10⁻¹⁶. A versão nova terminou antes do GUDHI nos seis blocos de seis chamadas. O intervalo de 95% da razão entre as duas opções Julia incluiu 1. [Amostras, hashes e razões pareadas](2026-11-29-alpha-planar-results.jsonl)
+
+O commit `d67f55a` avalia pares simétricos uma vez, reaproveita gaussianas em coordenadas repetidas e limita o trabalho aos vizinhos cujas contribuições podem ser diferentes de zero em `Float64`. No Bonsai completo, as 61.976 posições do suporte aumentado contêm 3.528 coordenadas distintas. As imagens reaproveitam os quadrados de cada eixo e visitam apenas os pixels adjacentes a vértices com contribuições possíveis. Os resultados Julia foram idênticos bit a bit em todos os lotes. A comparação de imagens com GUDHI inclui a média nos quatro vértices de cada pixel para reproduzir a mesma quadratura. A suíte do pacote passou 1.441 verificações. [Amostras, hashes e razões pareadas](2026-11-29-fisher-images-gaussian-reuse-results.jsonl)
+
+## Curvas de Euler em CUDA com máscaras compactas
+
+| Entrada `UInt8` | MetricSpaces anterior | MetricSpaces otimizado | Alocações gerenciadas por chamada |
+|---|---:|---:|---:|
+| 4096², máscara aleatória, limiares automáticos | 105,41 ms | **8,50 ms** | 16,79 MB → 13,87 kB |
+| 2160 × 3840, quatro níveis, máscara completa, limiares automáticos | 21,81 ms | **11,86 ms** | 9,34 MB → 1,05 MB |
+| 3073 × 2051, máscara aleatória, limiares explícitos | 11,89 ms | **6,88 ms** | 6,32 MB → 13,81 kB |
+
+MetricSpaces `07796a5` transfere as máscaras `BitMatrix` em palavras de 64 bits, dispensa a transferência de uma máscara completa e limita o número de blocos concorrentes que escrevem nos mesmos bins. O commit `992eb21` encerra a descoberta de limiares quando encontra os 256 níveis de byte no prefixo, respeitando a máscara. Na imagem mascarada de 4096², o diagnóstico isolado dessa descoberta passou de 90,31 ms para 6,54 µs. Esse ganho depende da distribuição dos níveis na imagem e da máscara.
+
+Cada uma das três entradas foi medida em oito blocos alternados de pelo menos 400 ms por revisão na RTX 4070 Laptop com CUDA.jl 5.11.3. Os tempos incluem envio da imagem, cálculo e retorno da curva para a CPU. Cada chamada produziu os limiares e os valores inteiros da referência em CPU. A suíte de MetricSpaces passou 298 verificações, e a validação CUDA passou 300 verificações com máscaras compactadas, densas e vistas, dimensões pares e ímpares e limiares automáticos e explícitos. [Amostras, hashes e intervalos das razões pareadas](2026-11-29-euler-cuda-packed-mask-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -130,14 +161,17 @@ A validação seguinte completou os seis blocos em 208³, 256³ e Bonsai 128³. 
 | TDARipserer.jl | `66c8bd2` | Ordenação de colunas a partir do mapa de cofacetas e reuso de buffers de florestas 3D |
 | TDARipserer.jl | `3de2a12`, `6c2200f` | Seleção do colapso compacto por componente e pares aparentes nas colunas CSC |
 | TDARipserer.jl | `0278bc2` | Paletas exatas de um byte para volumes em ponto flutuante |
+| TDARipserer.jl | `40b4ad5` | Triangulação Alpha de conjuntos planares em eixos coordenados |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
 | TDAPersistenceDiagrams.jl | `b462163` | Reuso de pares e limites certificados para o bottleneck exato |
 | TDAPersistenceDiagrams.jl | `1c1ed79` | Eventos de grade em curvas de Betti e paisagens |
+| TDAPersistenceDiagrams.jl | `d67f55a` | Reuso de avaliações gaussianas em Fisher e imagens de persistência |
 | MetricSpaces.jl | `d4bcefa`, `c05a2fd`, `230f599`, `735bab7` | Curvas de Euler, estimativas euclidianas de densidade e conversão direta de coordenadas |
 | MetricSpaces.jl | `254fc5b`, `02300ee` | Matrizes por coluna e consultas indexadas em ordem espacial |
+| MetricSpaces.jl | `07796a5`, `992eb21` | Máscaras compactas no CUDA e descoberta antecipada da paleta de bytes |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
 | TDAmapper.jl | `3475000`, `6f883a5` | DBSCAN em grade e nervo por uma passada de incidências |
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
