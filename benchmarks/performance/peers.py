@@ -4,6 +4,7 @@ from importlib.metadata import version
 from pathlib import Path
 from shutil import copyfile
 from statistics import median
+import sys
 from time import perf_counter
 
 import numpy as np
@@ -22,6 +23,33 @@ def measure(operation, endpoints, repeats, output_path):
     print("timing", "end_to_end", times[0], median(times[1:]), "",
           ",".join(map(str, times[1:])), sep="\t")
     return output
+
+
+def measure_resident_rips(operation, output_path):
+    def sample():
+        start = perf_counter()
+        result = operation()
+        elapsed = perf_counter() - start
+        bars = np.asarray(rips_bars(result), dtype=np.float32).reshape(-1, 3)
+        return elapsed, bars[np.lexsort((bars[:, 2], bars[:, 1], bars[:, 0]))]
+
+    signature = None
+    print("ready", flush=True)
+    for request in sys.stdin:
+        cold = warmup = ""
+        if signature is None:
+            cold, signature = sample()
+            warmup, bars = sample()
+            if not np.array_equal(bars, signature):
+                raise RuntimeError("barcode changed during resident warm-up")
+        times = []
+        for _ in range(int(request)):
+            elapsed, bars = sample()
+            times.append(elapsed)
+            if not np.array_equal(bars, signature):
+                raise RuntimeError("barcode changed between resident samples")
+        np.savetxt(output_path, bars, delimiter="\t", fmt=["%d", "%.17g", "%.17g"])
+        print("timing", "end_to_end", cold, warmup, ",".join(map(str, times)), sep="\t", flush=True)
 
 
 def rips_bars(diagrams):
@@ -105,7 +133,10 @@ def main():
     parser.add_argument("threshold", type=float)
     parser.add_argument("threads", type=int)
     parser.add_argument("repeats", type=int)
+    parser.add_argument("--resident", action="store_true")
     args = parser.parse_args()
+    if args.resident and args.workload != "rips":
+        parser.error("resident mode requires Rips")
 
     print("version", "NumPy", np.__version__, sep="\t")
     print("count", "threads", args.threads, sep="\t")
@@ -116,7 +147,10 @@ def main():
             data = np.fromfile(args.data, np.float32).reshape((args.n, args.n))
         package, operation = rips_operation(args, data)
         print("version", package, version(package), sep="\t")
-        measure(operation, rips_bars, args.repeats, args.output)
+        if args.resident:
+            measure_resident_rips(operation, args.output)
+        else:
+            measure(operation, rips_bars, args.repeats, args.output)
     elif args.workload == "alpha":
         import gudhi
 

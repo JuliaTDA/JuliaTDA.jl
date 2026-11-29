@@ -220,6 +220,19 @@ quartiles, peak process RSS, and a paired percentile bootstrap interval
 computed by resampling the six ratios of block medians. The comparison checks
 interval multisets, including essential intervals and multiplicities.
 
+Add `--resident` for faster warm comparisons. This mode starts one process
+per arm and fixture, reads each matrix once, and makes one cold call and
+one warm-up call in each process. It still runs all six orderings and
+validates each timed call against that process's cold barcode. The runner
+compares a saved Float32 barcode from each block across all arms. Use
+`--samples-per-block` to keep batches long enough for the fixture.
+
+Resident rows record the worker PID and the cumulative peak RSS at the
+end of each block. All three workers may retain input or heap memory,
+including while idle. Cold and warm-up times appear in the first block
+only. Use the default fresh-process mode for startup comparisons and
+per-block peak RSS measurements.
+
 The dense edge-key comparison uses the same backward pass limit for both
 Julia versions. Use a fresh output directory when changing the fixture
 seed. The runner reuses any matrix already in that directory.

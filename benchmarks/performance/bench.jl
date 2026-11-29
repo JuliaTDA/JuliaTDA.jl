@@ -45,6 +45,13 @@ function measure(f, repeats, name; check=nothing)
     cold_time = cold.time
     signature = isnothing(check) ? nothing : check(cold.value)
     cold = nothing
+    result, times, bytes = measure_samples(f, repeats, check, signature)
+    println("timing\t", name, '\t', cold_time, '\t', median(times), '\t', median(bytes),
+        '\t', join(times, ','))
+    return result
+end
+
+function measure_samples(f, repeats, check, signature)
     times, bytes = Float64[], Int[]
     result = nothing
     for _ in 1:repeats
@@ -58,9 +65,30 @@ function measure(f, repeats, name; check=nothing)
             check(result) == signature || error("barcode changed between timing samples")
         end
     end
-    println("timing\t", name, '\t', cold_time, '\t', median(times), '\t', median(bytes),
-        '\t', join(times, ','))
-    return result
+    return result, times, bytes
+end
+
+function measure_resident(f, output, check)
+    signature = nothing
+    println("ready")
+    flush(stdout)
+    for request in eachline(stdin)
+        repeats = parse(Int, request)
+        cold_time, warmup_time = "", ""
+        if isnothing(signature)
+            GC.gc()
+            cold = @timed f()
+            cold_time = cold.time
+            signature = check(cold.value)
+            cold = nothing
+            _, times, _ = measure_samples(f, 1, check, signature)
+            warmup_time = only(times)
+        end
+        result, times, _ = measure_samples(f, repeats, check, signature)
+        save_barcodes(output, result)
+        println("timing\tend_to_end\t", cold_time, '\t', warmup_time, '\t', join(times, ','))
+        flush(stdout)
+    end
 end
 
 barcode_signature(diagrams) = [sort!([(birth(x), death(x)) for x in d]) for d in diagrams]
@@ -110,7 +138,7 @@ function stages(f, maxdim, parallel, repeats)
 end
 
 function run_benchmark(workload, method, input, points_file, output, n, maxdim, radius, repeats,
-                       collapse_passes=nothing, collapse_type=EdgeCollapsedRips)
+                       collapse_passes=nothing, collapse_type=EdgeCollapsedRips; resident=false)
     println("version\tJulia\t", VERSION)
     println("version\tTDARipserer\t", pkgversion(TDARipserer))
     println("count\tblas_threads\t", BLAS.get_num_threads())
@@ -139,6 +167,10 @@ function run_benchmark(workload, method, input, points_file, output, n, maxdim, 
                     method == "redzed" ? :redzed : :cohomology
                 sparse = method == "sparse"
                 () -> ripserer(D; dim_max=maxdim, threshold=thresh, alg, sparse)
+            end
+            if resident
+                measure_resident(operation, output, barcode_signature)
+                return
             end
             measure(operation, repeats, "end_to_end"; check=barcode_signature)
         end
@@ -197,6 +229,11 @@ function run_benchmark(workload, method, input, points_file, output, n, maxdim, 
     save_barcodes(output, diagrams)
 end
 
+resident = last(ARGS) == "--resident"
+resident && pop!(ARGS)
+if resident && ARGS[1:2] != ["rips", "parallel-iterated-collapse"]
+    throw(ArgumentError("resident mode requires iterated parallel Rips collapse"))
+end
 if ARGS[1] == "prepare"
     prepare(ARGS[2], ARGS[3], ARGS[4], parse(Int, ARGS[5]))
 else
@@ -208,5 +245,5 @@ else
         EdgeCollapsedRips
     end
     run_benchmark(ARGS[1:5]..., parse(Int, ARGS[6]), parse(Int, ARGS[7]),
-        parse(Float64, ARGS[8]), parse(Int, ARGS[9]), collapse_passes, collapse_type)
+        parse(Float64, ARGS[8]), parse(Int, ARGS[9]), collapse_passes, collapse_type; resident)
 end

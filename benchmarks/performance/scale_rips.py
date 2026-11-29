@@ -1,13 +1,17 @@
 """Compare larger exact Rips workloads in counterbalanced process blocks."""
 
 import argparse
+from contextlib import ExitStack
 from itertools import permutations
 import hashlib
 import json
 import os
 from pathlib import Path
+from shutil import copyfile
 from statistics import median
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -63,7 +67,7 @@ def emit(record):
     print(json.dumps(record), flush=True)
 
 
-def summarize(samples, case):
+def summarize(samples, case, resident=False):
     per_arm = {}
     for arm, blocks in samples.items():
         values = [value for block in blocks for value in block]
@@ -85,7 +89,43 @@ def summarize(samples, case):
             "bootstrap_95_percentile_interval": np.quantile(bootstrapped, (0.025, 0.975)).tolist(),
             "block_ratios": paired.tolist(),
         }
-    emit({"kind": "large_rips_summary", "case": case, "arms": per_arm, "paired_ratios": ratios})
+    record = {"kind": "large_rips_summary", "case": case, "arms": per_arm, "paired_ratios": ratios}
+    if resident:
+        record["process_mode"] = "resident"
+    emit(record)
+
+
+class ResidentWorker:
+    def __init__(self, process, export, arm):
+        self.process = process
+        self.export = export
+        self.arm = arm
+        self.versions = {}
+        for tag, *fields in self.records():
+            if tag == "version":
+                name, version = fields
+                self.versions[name] = version
+            elif tag == "ready":
+                break
+
+    def records(self):
+        for line in self.process.stdout:
+            yield line.rstrip("\n").split("\t")
+        raise RuntimeError(f"{self.arm} resident worker exited with status {self.process.wait()}")
+
+    def measure(self, output, repeats):
+        print(repeats, file=self.process.stdin, flush=True)
+        for tag, *fields in self.records():
+            if tag == "timing":
+                stage, cold, warmup, samples = fields
+                measured = list(map(float, samples.split(",")))
+                if stage != "end_to_end" or len(measured) != repeats:
+                    raise RuntimeError(f"invalid sample batch from {self.arm} resident worker")
+                break
+        copyfile(self.export, output)
+        status = Path(f"/proc/{self.process.pid}/status").read_text()
+        peak = next(int(line.split()[1]) for line in status.splitlines() if line.startswith("VmHWM:"))
+        return (float(cold) if cold else None, float(warmup) if warmup else None, measured, peak)
 
 
 def benchmark(args, case):
@@ -106,62 +146,84 @@ def benchmark(args, case):
     if julia_index == "Int128":
         collapse_options.append(julia_index)
     projects = {"previous": args.baseline_project, "optimized": args.julia_project}
+    def command(arm, output):
+        if arm == "perseus":
+            return prefix + [sys.executable, HERE / "peers.py", "rips", "perseus",
+                             matrix, output, *common, "2", str(repeats)]
+        return prefix + ["julia", "--startup-file=no", "-t", julia_threads,
+                         f"--project={projects[arm]}", HERE / "bench.jl", "rips",
+                         "parallel-iterated-collapse", matrix, "-", output, *common, *collapse_options]
+
     reference = None
     samples = {arm: [] for arm in ARMS}
-    for block, order in enumerate(permutations(ARMS), start=1):
-        run_dir = base / f"block-{block}"
-        run_dir.mkdir(exist_ok=True)
-        for arm in order:
-            output = run_dir / f"{arm}.tsv"
-            if arm == "perseus":
-                command = prefix + [sys.executable, HERE / "peers.py", "rips", "perseus",
-                                    matrix, output, *common, "2", str(repeats)]
-            else:
-                command = prefix + [
-                    "julia", "--startup-file=no", "-t", julia_threads, f"--project={projects[arm]}",
-                    HERE / "bench.jl", "rips", "parallel-iterated-collapse",
-                    matrix, "-", output, *common, *collapse_options,
-                ]
-            metrics = run_process(command, env, run_dir)
-            observed = barcode(output, np.float32)
-            if reference is None:
-                reference = observed
-            exports = [output] if arm != "perseus" else [
-                output.with_suffix(f".sample-{sample}.tsv") for sample in range(repeats + 1)
-            ]
-            if any(barcode(path, np.float32) != reference for path in exports):
-                raise RuntimeError(f"Barcode difference for {case} in {arm}, block {block}")
-            timing = metrics["stages"]["end_to_end"]
-            measured = timing["warm_samples_seconds"][1:]
-            samples[arm].append(measured)
-            emit({
-                "kind": "large_rips_block",
-                "case": case,
-                "arm": arm,
-                "block": block,
-                "order": order,
-                "cpu_affinity": args.cpus,
-                "threads": 2,
-                "julia_threads_argument": julia_threads if arm != "perseus" else None,
-                "julia_index_type": julia_index if arm != "perseus" else None,
-                "vertices": n,
-                "threshold": cutoff,
-                "pass_limit": passes,
-                "max_homology_dimension": 3,
-                "field": 2,
-                "fixture_seed": args.fixture_seed,
-                "input_sha256": matrix_sha,
-                "intervals": reference.total(),
-                "essential_intervals": sum(count for bar, count in reference.items() if np.isinf(bar[2])),
-                "matching_exports": len(exports),
-                "julia_checks_every_call_against_cold_result": arm != "perseus",
-                "cold_seconds": timing["first_seconds"],
-                "warmup_seconds": timing["warm_samples_seconds"][0],
-                "samples_seconds": measured,
-                "peak_rss_kib": metrics["peak_rss_kib"],
-                "versions": metrics["versions"],
-            })
-    summarize(samples, case)
+    with ExitStack() as stack:
+        workers = {}
+        if args.resident:
+            scratch = Path(stack.enter_context(TemporaryDirectory(dir=base)))
+        for block, order in enumerate(permutations(ARMS), start=1):
+            run_dir = base / f"block-{block}"
+            run_dir.mkdir(exist_ok=True)
+            for arm in order:
+                output = run_dir / f"{arm}.tsv"
+                fields = {}
+                if args.resident:
+                    if arm not in workers:
+                        export = scratch / f"{arm}.tsv"
+                        process = stack.enter_context(subprocess.Popen(
+                            [*command(arm, export), "--resident"], env=env, text=True,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        ))
+                        workers[arm] = ResidentWorker(process, export, arm)
+                    worker = workers[arm]
+                    cold, warmup, measured, peak = worker.measure(output, args.samples_per_block)
+                    versions = worker.versions
+                    exports = [output]
+                    fields = {"process_mode": "resident", "worker_pid": worker.process.pid,
+                              "peak_rss_scope": "resident process through end of block",
+                              "calls_checked_against_cold": len(measured) + int(block == 1)}
+                else:
+                    metrics = run_process(command(arm, output), env, run_dir)
+                    timing = metrics["stages"]["end_to_end"]
+                    cold, warmup = timing["first_seconds"], timing["warm_samples_seconds"][0]
+                    measured = timing["warm_samples_seconds"][1:]
+                    peak, versions = metrics["peak_rss_kib"], metrics["versions"]
+                    exports = [output] if arm != "perseus" else [
+                        output.with_suffix(f".sample-{sample}.tsv") for sample in range(repeats + 1)
+                    ]
+                if reference is None:
+                    reference = barcode(output, np.float32)
+                if any(barcode(path, np.float32) != reference for path in exports):
+                    raise RuntimeError(f"Barcode difference for {case} in {arm}, block {block}")
+                samples[arm].append(measured)
+                emit({
+                    "kind": "large_rips_block",
+                    "case": case,
+                    "arm": arm,
+                    "block": block,
+                    "order": order,
+                    "cpu_affinity": args.cpus,
+                    "threads": 2,
+                    "julia_threads_argument": julia_threads if arm != "perseus" else None,
+                    "julia_index_type": julia_index if arm != "perseus" else None,
+                    "vertices": n,
+                    "threshold": cutoff,
+                    "pass_limit": passes,
+                    "max_homology_dimension": 3,
+                    "field": 2,
+                    "fixture_seed": args.fixture_seed,
+                    "input_sha256": matrix_sha,
+                    "intervals": reference.total(),
+                    "essential_intervals": sum(count for bar, count in reference.items() if np.isinf(bar[2])),
+                    "matching_exports": len(exports),
+                    "julia_checks_every_call_against_cold_result": arm != "perseus",
+                    "cold_seconds": cold,
+                    "warmup_seconds": warmup,
+                    "samples_seconds": measured,
+                    "peak_rss_kib": peak,
+                    "versions": versions,
+                    **fields,
+                })
+    summarize(samples, case, args.resident)
 
 
 def main():
@@ -174,6 +236,8 @@ def main():
     parser.add_argument("--samples-per-block", type=int, default=3)
     parser.add_argument("--fixture-seed", type=int, default=FIXTURE_SEED)
     parser.add_argument("--passes", type=int)
+    parser.add_argument("--resident", action="store_true",
+                        help="reuse a warmed worker per arm and fixture across all six blocks")
     parser.add_argument("--no-interactive-thread", action="store_true",
                         help="use explicit two-worker, zero-interactive mode on Julia 1.12+")
     args = parser.parse_args()
