@@ -545,6 +545,23 @@ means and the bootstrap interval of the paired ratios. Separate
 `@timed` allocation volume from the process lifetime high-water RSS.
 [Raw samples and source revisions](../../docs/maintenance/2026-11-29-rips-local-indices-results.jsonl)
 
+### Packed forward collapse and sparse terminal pairs
+
+Compare TDARipserer `66c8bd2` and `6c2200f` with the fixtures and
+cutoffs in the [raw results](../../docs/maintenance/2026-11-29-rips-structural-results.jsonl).
+Use Julia 1.12.5 on CPUs 12 and 14. Time six paired blocks for
+`EdgeCollapsedRips` with automatic backend selection. Check the
+complete weighted CSC and ordered birth and death simplices.
+For the timed sparse terminal-pair path, use the resident distance
+matrix and `Rips` with `sparse=true` through H₂. The indexed-radius
+and representative checks use separate calls. Keep the explicit
+backward run as a control.
+
+Perseus uses its 6.1.0 Python interface with the same preloaded
+Float32 matrices and cutoffs. Compare the normalized H₀ through H₃
+interval endpoints. The separate representative verification
+compares the Julia revisions.
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.
@@ -876,6 +893,39 @@ excluding infinite deaths. Insert zero rows and columns for empty
 diagrams, multiply by `sqrt(2π) * 0.32`, and apply the outer Gaussian to
 `max(0, K[i,i] + K[j,j] - 2K[i,j])`. Time this equivalent calculation
 in a separate series on the same cores with `n_jobs` of 1 and 2.
+
+### Grid events for Betti curves and landscapes
+
+Compare TDAPersistenceDiagrams `b462163` and `1c1ed79` on Julia 1.12.5
+with one worker pinned to CPU 8. Generate the benchmark inputs using
+the seeds in the [raw results](../../docs/maintenance/2026-11-29-diagram-curve-vectorization-results.jsonl).
+Warm each worker, use six counterbalanced blocks, and compare every
+sampled or integrated curve value. For the peer comparison, use
+GUDHI 3.13.0 on the exact sampled grid and check the expected
+sqrt(2) scaling of landscape amplitudes.
+
+### HSIC permutations and confidence bands
+
+Compare PersistenceInference `0bdb46a` and `6e95a76` for `independence_test`,
+and `0bdb46a` and `2ce5849` for `confidence_band`. Use Julia 1.12.5,
+one worker and one BLAS thread. Pin the Gram matrix cases to CPU 0,
+the diagram cases to CPU 2, and the confidence bands to CPU 10.
+
+Generate Gaussian feature matrices with Julia's Xoshiro from the
+seeds and shapes in the [raw results](../../docs/maintenance/2026-11-29-inference-hsic-bands-results.jsonl).
+The Gram matrix cases use a linear kernel or apply the Gaussian
+transform with coefficient 0.12 to squared Euclidean distances.
+For the diagram cases,
+draw the births uniformly from [0, 2) and the persistences uniformly
+from [0.001, 0.451), then insert the recorded empty and essential
+fixtures. Alternate eight blocks on the warmed workers. Check the
+observed statistic, complete null distributions, p-value, and RNG state.
+
+For the bands, use Gaussian curve samples with a constant second
+coordinate and pointwise studentization. Load the earlier method
+under a different name in the same warmed process. Compare the
+full band endpoints, all maxima, critical values, and RNG state
+after each timed call across eight paired blocks.
 
 ## Cubical optimization follow-up
 
@@ -1425,6 +1475,22 @@ Julia revisions and check the interval multiset against FlashCubical.
 Measure Julia-managed bytes per call and report each process's
 lifetime peak RSS, which includes warmup and compilation.
 [Raw samples, fixture hashes, and source revisions](../../docs/maintenance/2026-11-29-cubical-forest-and-columns-results.jsonl)
+
+#### Exact byte palettes for floating-point cubical volumes
+
+Compare TDARipserer `66c8bd2` and the measured palette revision
+`40f8afc`. The integrated commit `0278bc2` has the same cubical
+and precompile source files. Use Julia 1.12.5 and FlashCubical 0.1.0
+with one worker. The [raw results](../../docs/maintenance/2026-11-29-cubical-exact-palettes-results.jsonl)
+identify the Float64 fixtures, CPU affinity and native cache sizes.
+
+Warm the resident workers and rotate through six blocks of four
+calls per arm for the palette inputs and three for the uniform
+control. Compare all ordered intervals and locations between
+Julia revisions, and matching barcode endpoints with FlashCubical.
+In the cold series, record both the first persistence call after
+import and the whole fresh process with the prebuilt native cache.
+The uniform 96³ control exercises the continuous-grade path.
 
 #### Bounded cubical image scratch
 
