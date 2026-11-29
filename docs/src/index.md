@@ -6,12 +6,26 @@
 CurrentModule = JuliaTDA
 ```
 
+```@raw html
+<a class="juliatda-showcase" href="assets/showcase/index.html">
+  <img src="assets/showcase/m87.jpg" width="240" height="240" alt="The orange ring in the EHT image of M87*.">
+  <span>
+    <strong>How long does the ring last?</strong>
+    <span>Drag a brightness threshold across the image of M87* and watch a loop appear and disappear.</span>
+    <span class="juliatda-showcase-action">Open the interactive gallery</span>
+  </span>
+</a>
+<p class="juliatda-showcase-credit">Image by <a href="https://www.eso.org/public/images/eso1907a/">EHT Collaboration</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Square crop.</p>
+```
+
 New here? Start with [Your first shape analysis](getting_started.md), an
 executed circle-to-PH-and-Mapper tutorial. Use [Choosing a workflow](workflows.md)
 to pick a method, [Reading topological results](concepts.md) to interpret it,
 and [Troubleshooting and reproducibility](troubleshooting.md) when moving to
 your own data. Registration is deferred; the installation guide uses local
 checkouts of the current stack.
+
+Already using Ripser.py, KeplerMapper or R? See [Coming from Python or R?](migration.md) for runnable translations.
 
 ## What is Topological Data Analysis?
 
@@ -48,6 +62,10 @@ A single `using JuliaTDA` brings the entire stack into scope:
 | [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Topological mode-seeking clustering: `tomato`, `proximity_graph` |
 | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | Diagram resampling, curve confidence bands, explicit-null maximum-persistence and independence tests |
 | MultiparameterPersistence (bundled in `lib/`) | Small-complex exact F₂ Hilbert/Koszul Betti/Euler invariants, signed measures and MLJ features |
+
+```@raw html
+<p><a href="multiparameter/index.html">Explore the MultiparameterPersistence manual and worked examples</a>.</p>
+```
 
 ### How the packages compose
 

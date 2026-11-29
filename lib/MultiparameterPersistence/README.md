@@ -5,6 +5,10 @@ in `JuliaTDA.jl/lib`. Use it to understand a function-Rips bifiltration, check
 small mathematical examples, and turn signed measures into shared numerical
 features. It is a dense reference implementation with explicit computation guards.
 
+**[A loop needs the right distance and level](docs/src/examples/loop_window.md)**
+
+![A path closes into a square and is filled by adding a central point. The H1 grid highlights the grade with a loop.](docs/src/assets/loop-window.png)
+
 ## Install
 
 Use Julia ≥1.10. From an ecosystem workspace with a `JuliaTDA.jl` checkout:
@@ -84,7 +88,7 @@ julia --project=JuliaTDA.jl/lib/MultiparameterPersistence -e 'using Pkg; Pkg.ins
 The build executes tutorial examples and creates `docs/build/index.html`; it does
 not deploy. `MLJModelInterface` is included in the documentation environment to
 execute the optional adapter tutorial, while it remains optional at runtime.
-A full MLJBase example also lives in
+CairoMakie renders figures in the docs environment. A full MLJBase example also lives in
 [`../../examples/p2/multiparameter.jl`](../../examples/p2/multiparameter.jl).
 
 For mathematical background see [Lesnick's multiparameter notes](https://mlesnick.github.io/840_2022/Math840_Notes_22.pdf)
