@@ -640,6 +640,24 @@ The Bonsai comparison uses dimension one from the 64³ and 128³ cubical
 exports below, with all tied coordinates retained. Apply the same extraction
 and shuffle to those exports using seed `2261130`, taking dimension one.
 
+### Reusing matchings across bottleneck radii
+
+Compare TDAPersistenceDiagrams `42867bc` and `b462163` on Julia 1.12.5
+with one worker pinned to CPU 8. For each radius probe, retain valid
+pairs and augment to cover all points whose diagonal cost exceeds the
+radius. A failed augmenting path identifies the lowest radius at which
+its obstruction could change. A complete matching gives an upper bound
+from its actual cost.
+
+Use the binary Float64 fixtures described in the
+[raw results](../../docs/maintenance/2026-11-29-bottleneck-radius-reuse-results.jsonl).
+Warm both workers, then alternate eight paired blocks. Validate the
+matching indices and recompute its maximum ground cost outside the timer.
+The independent dense oracle also verifies feasibility at the returned
+radius and infeasibility one ULP below. Oineus 0.9.31 uses the same
+4,096-point-per-diagram input and CPU in a separate eight-call series
+with `delta=0`.
+
 ### Exact Wasserstein matching
 
 Generate the dyadic diagrams from the exact bottleneck distance section.
@@ -1391,6 +1409,23 @@ eight calls per arm and block.
 The preparation-only and compact-output-only controls use `fc0e9fd` and
 `d5251f3` respectively.
 
+#### Streaming cubical columns and reusing serial forest buffers
+
+Compare TDARipserer `910d662` and `66c8bd2` on Julia 1.12.5 with one
+worker. Generate the uniform volume with NumPy 2.4.6 and
+`default_rng(526107)`, using Float64 and a side length of 208. Pin
+that comparison to CPU 6. For the Bonsai 128³ fixture, read the
+Float64 values from byte offset 56 in `bonsai128.dipha` and pin all
+workers to CPU 4. Use FlashCubical 0.1.0 for the Bonsai comparison.
+
+Warm each resident worker twice. Run six counterbalanced blocks of
+one call per arm on the continuous volume and four calls per arm
+on Bonsai. Hash every ordered interval and its location between
+Julia revisions and check the interval multiset against FlashCubical.
+Measure Julia-managed bytes per call and report each process's
+lifetime peak RSS, which includes warmup and compilation.
+[Raw samples, fixture hashes, and source revisions](../../docs/maintenance/2026-11-29-cubical-forest-and-columns-results.jsonl)
+
 #### Bounded cubical image scratch
 
 Use TDARipserer `5e290f5` and `f214f76` with the same resident 2D driver.
@@ -1755,6 +1790,30 @@ python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/tomato-grid-pee
     --previous-project "$BEFORE_TOMATO_GRID" --julia-project "$AFTER_TOMATO_GRID" \
     --previous-direct --cpu 8 --fixture uniform --seed 963211
 ```
+
+### Orienting spatial adjacency for ToMATo basins
+
+Compare ToMATo `4be3fe9`, `5edc418`, and `a7e2f80` with MetricSpaces
+`02300ee` and NearestNeighbors 0.4.27 on Julia 1.12.5. Generate
+`rand(Xoshiro(seed), Float64, 2, n)` with seed 641883, 1,048,576 points,
+and radius 0.0024 for the main fixture. The independent 2D control uses
+seed 219921, 262,144 points, and radius 0.0048. Use one warmed worker per
+revision on CPU 0, run all six arm orders, and request one main workflow
+or two control workflows each time. A workflow calls `prepare_tomato`
+with `k=10` and takes six cuts at 0, 1, 2, 4, 8, and 16.
+
+Verify the ordered adjacency, raw density vectors, prepared contacts,
+partitions, and merge diagrams. The separate peer benchmark compares
+`4be3fe9` and `a7e2f80` with SciPy 1.17.1 and GUDHI 3.13.0 on the
+NumPy million-point fixture with rank-transformed densities.
+
+```sh
+python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/oriented-tomato" \
+    --previous-project "$BEFORE_ORIENTED_TOMATO" --julia-project "$AFTER_ORIENTED_TOMATO" \
+    --previous-direct --cpu 10 --fixture uniform --seed 963211
+```
+
+[Raw samples and prototype comparisons](../../docs/maintenance/2026-11-29-tomato-oriented-rows-results.jsonl)
 
 ## Mapper with fixed lens intervals
 

@@ -90,6 +90,15 @@ As rodadas anteriores já haviam reduzido o tempo do 2-esqueleto de Mapper de 35
 
 As suítes completas de TDAmapper, MetricSpaces e TDAPersistenceDiagrams passaram em Julia 1.12.5. Em Julia 1.10.10, passaram as verificações direcionadas de Rips, matching de diagramas e MetricSpaces.
 
+## Rodada de busca exata, ToMATo e persistência cúbica
+
+- **Reuso de matchings na busca do bottleneck exato.** A busca mantém pares válidos quando o raio muda e usa o custo do matching ou a obstrução de Hall para apertar os limites. Em 8.192 intervalos por lado, o matching completo passou de 1,121 s para 93,6 ms. Em 4.096 por lado, caiu de 166,4 para 16,6 ms. Oineus 0.9.31 levou 2,211 s nessa mesma entrada e no mesmo núcleo, em uma série separada. Nos diagramas H₁ do Bonsai, o tempo caiu de 13,10 para 7,96 ms. A distância exata e a validade da atribuição completa foram verificadas em todos os oito blocos de cada caso, com lotes de pelo menos 340 ms. O controle colinear H₀ de O(3) teve diferença inconclusiva. [Método](../../benchmarks/performance/README.md#reusing-matchings-across-bottleneck-radii) · [Amostras](2026-11-29-bottleneck-radius-reuse-results.jsonl)
+- **Arestas orientadas por densidade no ToMATo.** A preparação compacta a adjacência temporária e visita apenas vizinhos de densidade maior ao montar as bacias. A busca de vizinhos também passou a ler trechos contíguos da grade 2D. Em 1.048.576 pontos, preparar e executar seis cortes passou de 1,595 para 1,325 s nos seis blocos, com lotes de pelo menos 1,259 s. As alocações subiram de 197,81 para 214,58 MB. Na nuvem independente de 262.144 pontos, o tempo caiu de 364,2 para 274,4 ms. A série com densidades em ranks passou de 1,911 para 1,549 s na mesma entrada em que SciPy + GUDHI levou 6,864 s. As comparações Julia conferiram as densidades, as partições e os diagramas de fusão. O protótipo que integrou o cálculo das densidades à grade recuperou a paridade numérica ao recomputar a distância escolhida. Ele aumentou o tempo em 9,5% no controle de 262.144 pontos e ficou arquivado. [Método](../../benchmarks/performance/README.md#orienting-spatial-adjacency-for-tomato-basins) · [Amostras](2026-11-29-tomato-oriented-rows-results.jsonl)
+- **Menos memória na persistência cúbica 3D.** Marcar colunas no mapa de cofacetas permite agrupá-las por grau e elimina uma lista temporária de identificadores. No volume uniforme de 208³ vértices, o pico de RSS caiu 179,6 MiB e as alocações ficaram 74,4 MB menores por chamada. Os 3.293.780 intervalos mantiveram a ordem e as localizações. A diferença entre 9,036 e 9,138 s ficou dentro da variação dos seis blocos. No Bonsai 128³, reusar os buffers das florestas seriais reduziu as alocações de 171,05 para 153,08 MB. Julia levou 456 ms ante 529 ms no FlashCubical, com os mesmos 48.222 intervalos. [Método](../../benchmarks/performance/README.md#streaming-cubical-columns-and-reusing-serial-forest-buffers) · [Amostras](2026-11-29-cubical-forest-and-columns-results.jsonl)
+- **Variantes para o colapso de Rips.** O perfil atribuiu a maior parte do tempo do caso O(3) com 12.288 pontos ao colapso. Oito protótipos de poda, rastreamento de mudanças e armazenamento foram medidos em lotes de pelo menos 2,08 s. A versão que usa blocos de ocupação durante as últimas passadas ficou dentro da variação nos três conjuntos. A poda por máscaras aumentou a mediana pareada em 6,3% no O(3) de 12.288 pontos. As verificações preservaram o grafo ponderado e os intervalos ordenados com suas localizações. O caso inédito de 10.240 pontos também conferiu os representantes de H₀ e H₁. [Amostras, perfis e patches](2026-11-29-rips-collapse-witness-controls-results.jsonl)
+
+ToMATo passou nas 339 verificações do pacote em Julia 1.10.10 e 1.12.5. PersistenceDiagrams passou em 1.417 verificações em Julia 1.12.5 e nas 313 verificações direcionadas em ambas as versões. Os testes de exemplos da documentação do pacote exigem Julia 1.11. A revisão cúbica passou nas 2.064 verificações direcionadas em Julia 1.12.5 e nas 5.931 verificações cúbicas e de cubemap em Julia 1.10.10.
+
 ## Protótipos cúbicos arquivados
 
 As repetições do protótipo de redução direta de colunas curtas em 128³ mediram 430,9 e 429,4 ms no Bonsai e 1,547 e 1,540 s no volume uniforme. As diferenças entre as revisões Julia ficaram inconclusivas. Os 811.949 intervalos e suas localizações ordenadas conferiram entre as duas revisões. [Método](../../PERFORMANCE_ROADMAP.md#short-support-reductions-in-3d-volumes) · [Amostras](2026-11-29-cubical-short-support-results.jsonl)
@@ -110,16 +119,19 @@ A validação seguinte completou os seis blocos em 208³, 256³ e Bonsai 128³. 
 | TDARipserer.jl | `1251fd3`, `a9829d2`, `5e290f5` | Quatro trabalhadores no Rips, preparação cúbica em faixas e intervalos compactos |
 | TDARipserer.jl | `f214f76`, `5e328cc`, `2b0a131` | Reuso de buffers cúbicos 2D, ranks simétricos em blocos e raízes verificadas para a decodificação |
 | TDARipserer.jl | `af26a8b`, `910d662` | Índices locais de 64 bits em componentes de Rips e especialização do despacho |
+| TDARipserer.jl | `66c8bd2` | Ordenação de colunas a partir do mapa de cofacetas e reuso de buffers de florestas 3D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
+| TDAPersistenceDiagrams.jl | `b462163` | Reuso de pares e limites certificados para o bottleneck exato |
 | MetricSpaces.jl | `d4bcefa`, `c05a2fd`, `230f599`, `735bab7` | Curvas de Euler, estimativas euclidianas de densidade e conversão direta de coordenadas |
 | MetricSpaces.jl | `254fc5b`, `02300ee` | Matrizes por coluna e consultas indexadas em ordem espacial |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
 | TDAmapper.jl | `3475000`, `6f883a5` | DBSCAN em grade e nervo por uma passada de incidências |
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
 | ToMATo.jl | `a14b35f`, `4be3fe9` | Busca de densidade na grade e escrita espacial da adjacência |
+| ToMATo.jl | `5edc418`, `a7e2f80` | Adjacência orientada por densidade para as bacias e busca contígua da grade 2D |
 
 Os arquivos de resultados das rodadas finais incluem hashes dos arquivos de produção. O branch local `experiment/mapper-indexed-pullbacks` contém `ebc950b`, a referência Julia dos testes de DBSCAN. [Comandos e revisões de referência](../../benchmarks/performance/README.md)
 
