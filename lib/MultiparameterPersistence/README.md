@@ -50,6 +50,10 @@ value. Raising either parameter adds simplices. `dim_max` is the maximum intende
 **homology** dimension; the constructor includes one extra chain dimension so
 features in that dimension can die.
 
+## Certify presentation-distance bounds
+
+`presentation_chain_bound` checks an explicit chain of bigraded F₂ presentations and returns its exact rational cost. `verify_presentation_chain` checks whether that chain fits a budget, including equality. An isomorphism witness at a junction can change the numbers of generators and relations. [Worked example and witness format](docs/src/api.md#certify-a-bound-on-1-presentation-distance)
+
 ## Read the documentation
 
 - [Start here](docs/src/index.md): two parameters, package scope, and installation.

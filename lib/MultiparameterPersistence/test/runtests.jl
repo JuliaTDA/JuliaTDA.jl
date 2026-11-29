@@ -93,3 +93,5 @@ end
     @test maximum(abs.(v(signed_measure(F))-v(signed_measure(perturbed))))<=
         length(F.simplices)*delta/(.7*sqrt(exp(1)))+1e-12
 end
+
+include("presentation_chain.jl")
