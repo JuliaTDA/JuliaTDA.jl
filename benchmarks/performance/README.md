@@ -340,6 +340,33 @@ matrix after every call. The stage and end-to-end summaries report the
 median of the six block averages. The recorded fixture runs overlapped on
 disjoint core pairs during the earlier blocks.
 
+### Parallel dense matrix preparation
+
+Set `BEFORE_RIPS_PREP` to the project resolved at TDARipserer `e83acc0` and
+`AFTER_RIPS_PREP` to the project resolved at `148e608`.
+Use Julia 1.12.5, NumPy 2.4.6, and Perseus 6.1.0.
+
+```sh
+for run in 'sphere-4096 8 0,2 3' 'sphere-4096-sparse 24 4,6 3' \
+           'o3-4096 5 0,2 6' 'o3-8192 3 8,14 10' \
+           'o3-12288 2 10,12 10'; do
+    read -r fixture samples cpus passes <<EOF
+$run
+EOF
+    python "$B/scale_rips.py" "$OUT/preparation-$fixture" --case "$fixture" \
+        --fixture-seed 20261126 --samples-per-block "$samples" --passes "$passes" \
+        --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_PREP" \
+        --julia-project "$AFTER_RIPS_PREP" >"$OUT/preparation-$fixture.jsonl"
+done
+```
+
+The recorded fixture runs overlapped on their assigned core pairs. The
+summary reports the median of six averages
+per arm. For the stage tests, load the matrix once and time
+`_positive_symmetric_distances` and `_backward_dense_edge_keys` separately.
+Compare the serial tile traversal and key collection with the automatic
+two-worker methods. Verify the full key vectors after each call.
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.

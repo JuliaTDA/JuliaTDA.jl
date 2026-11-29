@@ -600,6 +600,53 @@ were measured in the preparation stage.
 [Raw timings, exact checks and exploratory probes](docs/maintenance/2026-11-28-rips-rank-scale-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#rank-storage-on-larger-components)
 
+#### Parallel preparation of dense distance matrices
+
+With at least 4,096 vertices and two available Julia workers, dense
+Float32 and Float64 matrices with zero vertex births split the symmetry
+and positivity check into two tile ranges of comparable triangular area.
+An invalid matrix uses the original traversal to report the first error.
+The backward collapse buffers the Float32 edge keys in two ranges. Each
+worker counts the retained edges, reserves space, and sorts its own keys.
+A single merge preserves the order by grade and simplex index.
+
+| O(3) matrix | Serial validation | Parallel validation | Serial edge keys | Parallel edge keys | Edge-key allocations before / after |
+|---|---:|---:|---:|---:|---:|
+| 4,096 points | 9.17 ms | 4.98 ms | 26.00 ms | 15.61 ms | 21.89 / 12.74 MB |
+| 8,192 points | 43.87 ms | 23.80 ms | 89.89 ms | 54.74 ms | 66.49 / 50.96 MB |
+| 12,288 points | 94.31 ms | 51.95 ms | 227.13 ms | 133.19 ms | 187.05 / 114.69 MB |
+
+The stage comparisons preserve every key. On the sphere with 4,096 points,
+key preparation took 10.62 ms at cutoff 0.4 and 4.83 ms at cutoff 0.12,
+from 16.19 and 6.20 ms respectively. In an alternating trial comparing
+both preparation stages together, the integrated changes took 236.14 ms
+at 12,288 points versus 405.73 ms in the previous revision. The full edge
+key vector was equal after every measured call. A separate prototype that
+counts edges during the validation traversal measured both stages at
+197.72 ms with 12,288 points. The two separate parallel stages took 218.01
+ms in that trial.
+
+| Exact H₀–H₃ over F₂ | Calls per arm | Previous Julia | Current Julia | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| Sphere, 4,096 points, cutoff 0.4 | 48 | 110.1 ms | 101.2 ms | 254.3 ms |
+| Sphere, 4,096 points, cutoff 0.12 | 144 | 38.5 ms | 45.1 ms | 192.9 ms |
+| O(3), 4,096 points | 30 | 366.4 ms | 448.3 ms | 772.0 ms |
+| O(3), 8,192 points | 18 | 1.401 s | 1.313 s | 2.552 s |
+| O(3), 12,288 points, Int128 | 12 | 3.781 s | 4.454 s | 6.236 s |
+
+The shortest end-to-end batch took 645 ms. Julia beat Perseus in all 30
+counterbalanced blocks. The paired 95% bootstrap intervals for the two
+Julia revisions included 1 on all five fixtures. In separate alternating
+trials within one process, the sparse sphere went from 30.81 to 27.59 ms,
+with a paired interval of 0.798–0.968. O(3) at 12,288 points went from
+6.171 to 6.034 s, with a paired interval of 0.870–1.044. The complete
+barcodes matched Perseus. The two Julia revisions also returned the same
+weighted collapsed graphs and ordered simplex locations for all 54,490
+intervals. All 45 fast backend test sets passed on Julia 1.10.10 and 1.12.5.
+
+[Raw samples, key probes, and barcode checks](docs/maintenance/2026-11-29-rips-parallel-preparation-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#parallel-dense-matrix-preparation)
+
 ### Cubical follow-up
 
 TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.
