@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>Different shapes, or sampling variation? | JuliaTDA</title>
+  <meta name="description" content="Compare two point samples and see how their diagram distance ranks under relabelling.">
+  <meta property="og:title" content="Different shapes, or sampling variation? | JuliaTDA">
+  <meta property="og:description" content="Compare two point samples and see how their diagram distance ranks under relabelling.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="inference-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<div class="wrap">
+<article class="story" id="inference" aria-labelledby="inference-title">
+        <div class="story-copy">
+          <p class="method">Permutation test</p>
+          <h1 id="inference-title">Different shapes, or sampling variation?</h1>
+          <p>Start with two samples from a circle. Replace one with points sampled in a disk. The panels show how the observed diagram distance ranks among randomly relabelled samples.</p>
+          <a class="case-link" href="inference.html">Open inference demo</a>
+        </div>
+        <div class="story-visual">
+          <div class="graph-tools"><div><label for="inference-data">Compare with the reference circle</label>
+            <select id="inference-data"><option value="0">Another circle sample</option><option value="1">A disk sample</option></select>
+          </div></div>
+          <div class="compare-pair">
+            <figure><figcaption>Two independent samples</figcaption>
+              <canvas id="inference-points" width="440" height="300" role="img" aria-label="Reference circle and second sample"></canvas>
+            </figure>
+            <figure><figcaption>Relabelled distances and observed value</figcaption>
+              <canvas id="inference-null" width="440" height="300" role="img" aria-label="Permutation null distribution with the observed diagram distance marked"></canvas>
+            </figure>
+          </div>
+          <p class="state" id="inference-state" role="status"></p>
+          <details class="recipe">
+            <summary>Julia code and test assumptions</summary>
+            <pre><code>using PersistenceInference, Random
+test = permutation_test(reference, sample; dim=1, q=2,
+    n_perm=99, rng=Xoshiro(17))
+test.observed, test.pvalue, test.null_distribution</code></pre>
+            <p>The statistic is W₂² between the H₁ diagrams. The null makes the point labels exchangeable between samples. A small p-value gives evidence against that distributional null through this statistic. The Monte Carlo calculation adds one to the extreme count and to the number of permutations.</p>
+            <a href="experiments.jl" download>Download the full Julia script</a>
+          </details>
+        </div>
+      </article>
+</div>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>

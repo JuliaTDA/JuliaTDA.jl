@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>What shape is a rhythm? | JuliaTDA</title>
+  <meta name="description" content="Compare periodic, noisy and shuffled signals and trace their persistent cycles.">
+  <meta property="og:title" content="What shape is a rhythm? | JuliaTDA">
+  <meta property="og:description" content="Compare periodic, noisy and shuffled signals and trace their persistent cycles.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="rhythm-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<div class="wrap">
+<article class="story" id="rhythm" aria-labelledby="rhythm-title">
+        <div class="story-copy">
+          <p class="method">Sliding-window persistence</p>
+          <h1 id="rhythm-title">What shape is a rhythm?</h1>
+          <p>Take two samples a fixed time apart and use them as a point’s coordinates. Scan along the signal to see the point move. Compare the periodic signal with added noise and with the same samples shuffled. Select a bar to locate its cycle in the delay cloud.</p>
+          <a class="case-link" href="rhythm.html">Open rhythm demo</a>
+          <p class="source"><a href="https://vituri.github.io/TDA_with_julia/reproductions/perea-harer2015.html">Perea–Harer reproduction in the JuliaTDA book</a></p>
+        </div>
+        <div class="story-visual">
+          <div class="graph-tools">
+            <label class="window-control" for="window">Window position <input id="window" type="range" min="0" max="137" value="20"></label>
+            <div><label for="rhythm-signal">Signal</label>
+              <select id="rhythm-signal"><option value="ordered">Periodic</option><option value="noisy">Periodic with noise</option><option value="shuffled">Shuffled samples</option></select>
+            </div>
+          </div>
+          <figure class="rhythm-wave"><figcaption>Signal</figcaption>
+            <canvas id="wave" width="720" height="132" role="img" aria-label="Signal and the two samples in the current window"></canvas>
+          </figure>
+          <div class="rhythm-pair">
+            <figure><figcaption>Delay coordinates</figcaption>
+              <canvas id="delay-plot" width="340" height="230" role="img" aria-label="Point cloud of the delay coordinates"></canvas>
+            </figure>
+            <figure><figcaption>Longest H₁ bars</figcaption>
+              <canvas id="rhythm-bars" width="340" height="230" role="img" aria-label="Longest persistence intervals on a common scale"></canvas>
+            </figure>
+          </div>
+          <div class="bar-choices" id="rhythm-choices" aria-label="Select an H₁ interval"></div>
+          <p id="rhythm-state" class="state" role="status"></p>
+          <details class="recipe">
+            <summary>Julia code and filtration scale</summary>
+            <pre><code>windows = unique(collect(zip(signal[1:end-6], signal[7:end])))
+_, h1 = ripserer(windows; dim_max=1, modulus=2, reps=true, alg=:homology)
+representative(first(h1))</code></pre>
+            <p>The horizontal axis shows Euclidean edge length in the delay coordinates. Each overlay is a cycle at the birth of the selected interval. All three variants share plot limits. The six longest finite bars are shown.</p>
+            <a href="generate.jl" download>Download the full Julia script</a>
+          </details>
+        </div>
+      </article>
+</div>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>

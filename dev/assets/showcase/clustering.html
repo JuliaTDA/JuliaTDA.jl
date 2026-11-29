@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>Which clusters survive merging? | JuliaTDA</title>
+  <meta name="description" content="Compare ToMATo partitions across merge thresholds on the same point cloud.">
+  <meta property="og:title" content="Which clusters survive merging? | JuliaTDA">
+  <meta property="og:description" content="Compare ToMATo partitions across merge thresholds on the same point cloud.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="clustering-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<div class="wrap">
+<article class="story" id="clustering" aria-labelledby="clustering-title">
+        <div class="story-copy">
+          <p class="method">ToMATo</p>
+          <h1 id="clustering-title">Which clusters survive merging?</h1>
+          <p>Compare the same points at three prominence thresholds. Groups merge as the threshold increases. Change the dataset to see how the same workflow behaves on overlapping blobs and concentric rings.</p>
+          <a class="case-link" href="clustering.html">Open clustering demo</a>
+        </div>
+        <div class="story-visual">
+          <div class="graph-tools"><div><label for="cluster-data">Dataset</label><select id="cluster-data"></select></div></div>
+          <div class="compare-three" id="cluster-runs"></div>
+          <p class="state" id="cluster-state" role="status"></p>
+          <details class="recipe">
+            <summary>Julia code and merge settings</summary>
+            <pre><code>density = JuliaTDA.ToMATo.knn_density(space; k=15)
+graph = proximity_graph(space, 0.32)
+labels, merges = tomato(space, graph, density, tau; max_cluster_height=0)</code></pre>
+            <p>Each row shares fixed axes, points, density estimates and a proximity graph. The thresholds are zero, the lower median positive merge prominence, and 1.05 times the largest observed prominence for the selected dataset. Colors label each partition.</p>
+            <a href="experiments.jl" download>Download the full Julia script</a>
+          </details>
+        </div>
+      </article>
+</div>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>

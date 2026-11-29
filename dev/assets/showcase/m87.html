@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>How long does the ring last? | JuliaTDA</title>
+  <meta name="description" content="Sweep through the brightness of the M87* image and see when its ring appears.">
+  <meta property="og:title" content="How long does the ring last? | JuliaTDA">
+  <meta property="og:description" content="Sweep through the brightness of the M87* image and see when its ring appears.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="m87-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<section class="observatory" id="m87" aria-labelledby="m87-title">
+      <div class="wrap hero">
+        <div class="hero-copy">
+          <p class="object-label">Messier 87*</p>
+          <h1 id="m87-title">How long does the ring last?</h1>
+          <p>Start with the brightest pixels of the black hole image. Lower the brightness threshold until an arc closes into a ring. Keep going and watch the dark center fill in.</p>
+          <div class="hero-links">
+            <a href="m87.html" class="case-link">Open M87* demo</a>
+            <a href="index.html#gallery">Explore the gallery</a>
+          </div>
+        </div>
+        <div class="experiment">
+          <div class="image-pair">
+            <figure>
+              <img src="m87.jpg" width="240" height="240" alt="An orange ring around a dark center in the Event Horizon Telescope image of M87*.">
+              <figcaption>EHT image</figcaption>
+            </figure>
+            <figure>
+              <canvas id="mask" width="240" height="240" role="img" aria-label="Pixels admitted by the brightness threshold"></canvas>
+              <figcaption>Pixels at or above the threshold</figcaption>
+            </figure>
+          </div>
+          <div class="threshold-controls">
+            <label for="brightness">Minimum brightness <output id="brightness-value" for="brightness">—</output></label>
+            <div class="slider-row">
+              <input id="brightness" type="range" min="0" max="255" step="1" aria-describedby="m87-state">
+              <button id="play" type="button">Play sweep</button>
+            </div>
+            <div class="scale-labels"><span>Brighter pixels</span><span>All pixels</span></div>
+          </div>
+          <div class="barcode">
+            <div class="bar-label"><span>Ring persistence (H₁)</span><span id="ring-lifetime"></span></div>
+            <div class="track"><button id="ring-bar" type="button" aria-label="Show the ring representative"></button><span id="ring-cursor" aria-hidden="true"></span></div>
+            <p id="m87-state" class="state" role="status"></p>
+          </div>
+          <details class="recipe">
+            <summary>Julia code and brightness convention</summary>
+            <p>The slider shows integer brightness from 0 to 255. Negating brightness turns the bright-first sweep into a lower-star filtration. The overlay is the cycle returned at birth over F₂.</p>
+            <pre><code>using TDARipserer
+_, h1 = ripserer(Cubical(-Int.(brightness));
+    cutoff=25, reps=true, alg=:homology)
+ring = only(h1)
+representative(ring)</code></pre>
+            <a href="generate.jl" download>Download the full Julia script</a> · <a href="m87.jpg" download>Download the image</a>
+          </details>
+          <noscript><p>Enable JavaScript to explore the brightness sweep.</p></noscript>
+          <p class="credit">Image by <a href="https://www.eso.org/public/images/eso1907a/">EHT Collaboration</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Square crop, 240 × 240 pixels. The threshold and cycle are computed from the image.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>

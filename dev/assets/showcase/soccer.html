@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>Who plays like Messi? | JuliaTDA</title>
+  <meta name="description" content="Find a football player and inspect their Mapper groups, PCA projection and statistics.">
+  <meta property="og:title" content="Who plays like Messi? | JuliaTDA">
+  <meta property="og:description" content="Find a football player and inspect their Mapper groups, PCA projection and statistics.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="soccer-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<div class="wrap">
+<article class="story" id="soccer" aria-labelledby="soccer-title">
+        <div class="story-copy">
+          <p class="method">Mapper</p>
+          <h1 id="soccer-title">Who plays like Messi?</h1>
+          <p>Find a player and see which groups they share. Each node groups players with similar statistics. Two nodes connect when they share a player.</p>
+          <a class="case-link" href="soccer.html">Open football demo</a>
+          <p class="source">1,513 player profiles from the workshop’s FBref-derived 2020–21 snapshot. <a href="https://github.com/JuliaTDA/TDAmapper.jl">TDAmapper.jl</a></p>
+        </div>
+        <div class="story-visual">
+          <div class="graph-tools">
+            <div class="search">
+              <label for="player-search">Find a player</label>
+              <input id="player-search" type="search" autocomplete="off" placeholder="Name or club" aria-controls="player-results">
+              <div id="player-results" class="search-results" hidden></div>
+            </div>
+            <div>
+              <label for="soccer-color">Color groups by</label>
+              <select id="soccer-color">
+                <option value="0">Scoring</option>
+                <option value="1">Playmaking</option>
+                <option value="2">Defending</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="soccer-graph" width="720" height="360" role="img" aria-label="Mapper graph of football player groups, with the selected player's groups outlined"></canvas>
+          <div class="score-key" aria-label="Color scale for the selected statistics">
+            <span>Below average</span><span class="score-scale"></span><span>Above average</span>
+          </div>
+          <p id="soccer-player" class="state" role="status"></p>
+          <div class="graph-tools node-tools">
+            <div><label for="soccer-node">Inspect a node</label><select id="soccer-node"></select></div>
+            <span id="soccer-node-state" role="status"></span>
+          </div>
+          <div class="soccer-linked">
+            <figure><figcaption>Players in the PCA projection</figcaption>
+              <canvas id="soccer-projection" width="370" height="240" role="img" aria-label="Player projection showing members of the selected node"></canvas>
+            </figure>
+            <figure><figcaption id="soccer-distribution-label">Selected node and full sample</figcaption>
+              <canvas id="soccer-distribution" width="370" height="240" role="img" aria-labelledby="soccer-distribution-label"></canvas>
+            </figure>
+          </div>
+          <details class="recipe soccer-members">
+            <summary>Players in the selected node</summary>
+            <ul id="soccer-members"></ul>
+          </details>
+          <details class="recipe">
+            <summary>Julia code and Mapper settings</summary>
+            <pre><code>cover = R1Cover(vec(pca[1, :]), Uniform(length=12, expansion=0.25))
+model = classical_mapper(EuclideanSpace(features), cover, FirstEmptyBin(num_bins=10))
+scores = node_statistics(model, players[:, proxies])</code></pre>
+            <p>The lens is the first principal coordinate of the standardized feature table. The graph edges represent shared players. The distribution compares fractions within each population in the same bins.</p>
+            <a href="soccer.jl" download>Download the analysis</a> · <a href="generate-gallery.jl" download>Download the export script</a>
+          </details>
+        </div>
+      </article>
+</div>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>A dragon in 2,000 points | JuliaTDA</title>
+  <meta name="description" content="Rotate a dragon point cloud and explore all warm timings of the Alpha benchmark.">
+  <meta property="og:title" content="A dragon in 2,000 points | JuliaTDA">
+  <meta property="og:description" content="Rotate a dragon point cloud and explore all warm timings of the Alpha benchmark.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="dragon-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<section class="performance" id="performance" aria-labelledby="performance-title">
+      <div class="wrap story">
+        <div class="story-copy">
+          <p class="method">Alpha persistence</p>
+          <h1 id="performance-title">A dragon in 2,000 points</h1>
+          <p>Rotate the point cloud used to benchmark persistent homology in dimensions H₀–H₂ over F₂.</p>
+          <a class="case-link" href="dragon.html">Open Dragon benchmark</a>
+          <dl class="timings">
+            <div><dt>TDARipserer · Julia 1.12.5</dt><dd>44.15 ms</dd></div>
+            <div><dt>GUDHI 3.13.0 · safe</dt><dd>58.65 ms</dd></div>
+          </dl>
+          <p class="source">Median of seven warm calls per implementation on one core of an Intel Core i9-13980HX. <a href="dragon-benchmark.jsonl">Raw measurements</a> · <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-dragon-benchmark">Reproduction protocol</a></p>
+        </div>
+        <div class="story-visual dragon">
+          <canvas id="dragon-cloud" width="730" height="510" role="img" aria-label="Rotating projection of the 2,000 3D points in the Dragon benchmark"></canvas>
+          <label for="dragon-angle">Rotation <input id="dragon-angle" type="range" min="0" max="360" value="32"></label>
+          <details class="recipe" id="dragon-timings">
+            <summary>See all seven warm runs</summary>
+            <canvas id="dragon-runs" width="730" height="160" role="img" aria-label="Warm runtimes, with each run shown as one point"></canvas>
+            <table id="dragon-samples"><caption>End-to-end time in milliseconds, by repetition</caption></table>
+            <p id="dragon-versions"></p>
+            <p>The timer includes triangulation, filtration grades and persistence. One core and one thread were used. Julia reports circumdiameters. GUDHI uses squared circumradii in this workflow, converted with 2√x for barcode comparison. GUDHI used precision <code>safe</code>.</p>
+            <pre><code>SHOWCASE=JuliaTDA.jl/docs/src/assets/showcase
+INPUT=TDARipserer.jl/benchmark/data/dragon2000.pts
+export OPENBLAS_NUM_THREADS=1
+
+julia --startup-file=no --project=JuliaTDA.jl/docs -t 1 "$SHOWCASE/dragon-benchmark.jl" "$INPUT"
+python "$SHOWCASE/dragon-benchmark.py" "$INPUT"</code></pre>
+            <p>Download the <a href="dragon-benchmark.jl">Julia runner</a> or the <a href="dragon-benchmark.py">GUDHI runner</a>. The comparison reports the recorded source snapshot. A rerun measures the revision and hardware you use.</p>
+            <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-dragon-benchmark">See the environment setup and full protocol</a>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>

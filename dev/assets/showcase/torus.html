@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#231734">
+  <title>Which loops survive a change of cover? | JuliaTDA</title>
+  <meta name="description" content="Tune Mapper on a torus and compare the edge graph to the simplicial nerve.">
+  <meta property="og:title" content="Which loops survive a change of cover? | JuliaTDA">
+  <meta property="og:description" content="Tune Mapper on a torus and compare the edge graph to the simplicial nerve.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="showcase.css">
+  <script defer src="torus-data.js"></script>
+  <script defer src="showcase.js"></script>
+</head>
+<body class="single-case">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="../../index.html"><span class="julia-dots" aria-hidden="true"></span>JuliaTDA</a>
+      <nav aria-label="On this page">
+        <a href="index.html#gallery">Gallery</a>
+        <a href="dragon.html">Benchmarks</a>
+        <a href="../../migration/index.html">Python / R</a>
+        <a href="../../index.html">Docs</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<div class="wrap">
+<article class="story" id="torus" aria-labelledby="torus-title">
+        <div class="story-copy">
+          <p class="method">Simplicial Mapper</p>
+          <h1 id="torus-title">Which loops survive a change of cover?</h1>
+          <p>Choose a cell in the parameter grid. Compare the loops in the edge graph with the holes left after filling triangles where three groups share a point.</p>
+          <a class="case-link" href="torus.html">Open the Mapper lab</a>
+          <p class="source"><a href="https://github.com/JuliaTDA/TDAmapper.jl">TDAmapper.jl</a> and <a href="https://github.com/JuliaTDA/TDAplots.jl">TDAplots.jl</a></p>
+        </div>
+        <div class="story-visual">
+          <div class="parameter-grid">
+            <table id="torus-grid"><caption>Independent holes (β₁) in the simplicial nerve</caption></table>
+          </div>
+          <div class="compare-pair">
+            <figure><figcaption>Graph · <strong id="torus-graph-count"></strong></figcaption>
+              <canvas id="torus-graph" width="440" height="255" role="img" aria-label="Edges of the selected Mapper nerve"></canvas>
+            </figure>
+            <figure><figcaption>Simplicial nerve · <strong id="torus-nerve-count"></strong></figcaption>
+              <canvas id="torus-nerve" width="440" height="255" role="img" aria-label="Selected Mapper nerve with triangular faces filled"></canvas>
+            </figure>
+          </div>
+          <p class="state" id="torus-state" role="status"></p>
+          <details class="recipe">
+            <summary>Julia code and cover settings</summary>
+            <pre><code>cover = R1Cover(lens, Uniform(length=n_intervals, expansion=expansion))
+graph = classical_mapper(space, cover, refiner, SimpleNerve())
+nerve = classical_mapper(space, cover, refiner, SimplicialNerve(2))</code></pre>
+            <p>Every grid cell reuses the same torus edge midpoints, Hodge-gradient lens and DBSCAN radius. Expansion is the <code>Uniform</code> parameter. Purple cells mark cases with one connected component and two holes. Both diagrams use identical node positions for each configuration.</p>
+            <a href="generate-gallery.jl" download>Download the export script</a> · <a href="torus-linkedin.mp4" download>Download the Portuguese clip</a>
+          </details>
+        </div>
+      </article>
+</div>
+  </main>
+  <footer class="wrap">
+    <a href="../../index.html">JuliaTDA documentation</a>
+    <a href="https://github.com/JuliaTDA/JuliaTDA.jl/tree/main/docs/src/assets/showcase#reproduce-the-juliatda-gallery">Reproduce these demos</a>
+    <a href="m87-linkedin.mp4" download>M87* video in Portuguese</a>
+    <a href="https://github.com/JuliaTDA">GitHub</a>
+  </footer>
+</body>
+</html>
