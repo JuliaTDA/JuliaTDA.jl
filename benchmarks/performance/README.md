@@ -522,6 +522,29 @@ python "$B/scale_rips.py" "$OUT/tiled-rips-integrated" --resident --case o3-1228
     --fixture-seed 20261126 --no-interactive-thread
 ```
 
+### Native simplex indices in Rips component reduction
+
+Compare TDARipserer `2b0a131` and `910d662`. Use the seeded
+`o3-12288` Float32 matrix from the
+[resident Rips benchmark](#tiled-ranks-for-large-rips-components), field
+two, and H₀ through H₃. Run two Julia workers on CPUs 12 and 14 with one
+BLAS thread and `--threads=2,0`. The end-to-end measurement starts with
+the resident distance matrix, includes backward edge collapse and
+cohomology, and returns the diagrams through the public API with Int128
+simplex indices. Alternate the revisions over eight paired blocks of
+two calls at 12,288 points and three calls at 8,192 points, using native
+public indices in the smaller control. Compare the ordered interval
+endpoints and every birth and death simplex's index, grade, and sign
+outside timing.
+
+To measure reduction alone, retain the same collapsed weighted CSC graph
+for each revision and send it through the public `ripserer` entry for
+`EdgeCollapsedRips` with parallel cohomology. Use 40 calls per block for
+the connected 4,096-point sphere control. Report the median of block
+means and the bootstrap interval of the paired ratios. Separate
+`@timed` allocation volume from the process lifetime high-water RSS.
+[Raw samples and source revisions](../../docs/maintenance/2026-11-29-rips-local-indices-results.jsonl)
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.
@@ -784,6 +807,25 @@ for params in '1 inf 8' '2 2 4'; do
         "$OUT/matching-clustered-left.bin" "$OUT/matching-clustered-right.bin" 7 "$p" "$q" "$batch"
 done
 ```
+
+### Weight bins for exact Wasserstein paths
+
+Compare TDAPersistenceDiagrams `35449a8` and `42867bc` with
+`matching(Wasserstein(p, q), left, right)`. The optimized sparse assignment
+groups a row's edges into 16 bins when there are at least 1,024 rows and
+64 edges per row on average. Each bin's minimum edge weight and the upper
+bound on column potentials give a lower bound on every relaxation it
+contains. Different assignments of equal cost can be returned on ties.
+
+The dyadic fixtures use NumPy 2.4.6, seeds 426610 for 4,096 points and
+9744601 for 8,192 points per side, and the generation order recorded in the
+[raw results](../../docs/maintenance/2026-11-29-wasserstein-weight-bins-results.jsonl).
+Run six alternating pairs of warmed workers on CPU 8 with one Julia
+thread. Use six calls per arm at 4,096 points for `(p, q) = (1, Inf)`,
+three for `(2, 2)`, and two at 8,192 points for `(2, 2)`. Check each
+matching with the validation in `bench_bottleneck_matching.jl` outside
+the timed region. The two GUDHI 3.13.0 + POT 0.9.6.post1 measurements use
+the same 4,096-point inputs and CPU in a separate six-call series.
 
 ### Weighted Gaussian Gram matrices
 
@@ -1766,6 +1808,53 @@ EOF
         >"$dest.jsonl"
 done
 ```
+
+### Grid DBSCAN and single-pass Mapper nerve
+
+Compare TDAmapper `9434937` and `6f883a5` with both environments using
+MetricSpaces `02300ee` and Julia 1.12.5. Generate 1,048,576 uniform 2D
+points with NumPy's `default_rng(809533)` as in `compare_mapper.py`. For
+the complete Mapper call, use a fixed lens with 32 intervals per axis,
+25% overlap, DBSCAN radius 0.00175, and one point as both the neighborhood
+and cluster minimum. Run six alternating paired blocks on CPU 4 with
+four Julia calls per arm. Compare ordered node membership lists and edges.
+
+Use the same coordinates, radius, and minimum sizes on CPU 6 for the
+standalone DBSCAN comparison with scikit-learn 1.8.0. Rotate the three
+arms through all six orders. Time four calls per Julia arm and one per
+scikit-learn arm in each block. Verify the Julia label vectors and the
+canonical partition shared by both packages. The optimized grid is
+limited to large Float64 2D inputs with both minima equal to one.
+Rounded boundary cases or spent witness budgets use the tree path.
+
+For the 262,144-point annulus, keep the same seed, use 16 intervals per
+axis and radius 0.0019, and compare 12 Julia calls with one KeplerMapper
+call per arm and block on CPU 4. For the isolated SimpleNerve comparison,
+construct the unrefined 32 × 32 pullback once on the uniform million-point
+fixture. Time 24 calls per arm and block on CPU 6.
+[Raw samples and source revisions](../../docs/maintenance/2026-11-29-mapper-grid-nerve-results.jsonl)
+
+## MetricSpaces memory locality
+
+Compare MetricSpaces `b8de5a2` and `02300ee` on Julia 1.12.5 with Distances
+0.10.12, NearestNeighbors 0.4.27, and StaticArrays 1.9.18. Load the previous
+method bodies under distinct names in the same Julia process and keep one
+reference result per case. Verify every measured value with `isequal`
+outside the timer. Alternate arm order in eight paired blocks and run GC
+before each block.
+
+Generate coordinates with `rand(Xoshiro(seed), T, dim, n)`, wrap them in
+`EuclideanSpace`, and reuse the same points on both sides for square cases.
+For the rectangular case, generate the second array with the same RNG
+after the first. Pin the two Julia workers to CPUs 0 and 2 for
+`pairwise_distance(X, Y, dist_euclidean)`. Use seed 823467 for all three
+cases and time nine calls per block at 4,096 × 4,096 in 3D Float64, four
+at 8,192 × 8,192 in 9D Float64, and six at 8,192 × 4,096 in 3D Float32.
+
+For `distance_to_measure(X, X; k=11, backend=:indexed)`, use one Julia
+worker on CPU 10. Use Float64, seed 491583 for 1,048,576 points in 2D
+with one call per block, and seed 591741 for 262,144 points in 3D with
+two calls per block. [Raw samples and source revisions](../../docs/maintenance/2026-11-29-metricspaces-locality-results.jsonl)
 
 ## Julia sweeps
 
