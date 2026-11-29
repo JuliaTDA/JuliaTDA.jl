@@ -499,6 +499,29 @@ scale_rips.main()
     --baseline-project "$BEFORE_RIPS_GRADE_SORT" --julia-project "$AFTER_RIPS_FRONTIER"
 ```
 
+### Tiled ranks for large Rips components
+
+Use TDARipserer `5e290f5` and `3867a61` to measure the rank change by itself.
+Generate the O(3) matrices with seed `20261126`, using threshold 1.8 and ten
+collapse passes. Pin the timed Julia workers to CPUs `4,6` and pass
+`-t2,0`. For the same-process comparison, load the previous collapse
+methods under separate names, alternate six paired blocks, and verify
+the exact weighted CSC graphs and ordered H₀–H₃ intervals. Measure the
+collapse stage with the same prepared keys in both arms. Measure the
+public workflow from the resident matrix with `Int128` at 12,288 points.
+Use two timed calls per block in the separate resident-worker comparison
+and collect the worker's cumulative peak RSS.
+
+For the integrated comparison use `5e290f5` as `BEFORE_TILED_RIPS`,
+`2b0a131` as `AFTER_TILED_RIPS`, and Perseus 6.1.0.
+
+```sh
+python "$B/scale_rips.py" "$OUT/tiled-rips-integrated" --resident --case o3-12288 \
+    --baseline-project "$BEFORE_TILED_RIPS" --julia-project "$AFTER_TILED_RIPS" \
+    --cpus 0,2,10,14 --threads 4 --samples-per-block 2 --passes 10 \
+    --fixture-seed 20261126 --no-interactive-thread
+```
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.
@@ -1326,6 +1349,17 @@ eight calls per arm and block.
 The preparation-only and compact-output-only controls use `fc0e9fd` and
 `d5251f3` respectively.
 
+#### Bounded cubical image scratch
+
+Use TDARipserer `5e290f5` and `f214f76` with the same resident 2D driver.
+Pin each arm to CPUs `12,14` for the two-worker Julia comparison. Time
+seven calls per arm and block on Lena 2,048² and eight on uniform 1,024².
+Repeat the uniform comparison with one Julia worker and one physical
+core. Run all six arm orders with FlashCubical 0.1.0 and compare sorted
+intervals across programs and ordered roots across Julia revisions.
+Record managed bytes per call and the maximum sampled `VmHWM` through
+the end of each resident worker's run.
+
 ## Alpha complex follow-up
 
 The [alpha results](../../docs/maintenance/2026-11-26-alpha-results.jsonl)
@@ -1381,6 +1415,23 @@ for peer in gudhi-alpha gudhi-alpha-exact; do
     python "$B/peers.py" alpha "$peer" "$GRID" "$OUT/alpha-grid-$peer.tsv" 125 2 inf 1 7
 done
 ```
+
+### Large Alpha complexes and simplex decoding
+
+Use TDARipserer `5e290f5` and `8c78c45` with Julia 1.12.5. Generate each
+uniform 3D cloud from `Xoshiro(seed)` with three successive `rand(rng)`
+draws per point. The 16,384-point fixture uses seed `882271` and CPU 2,
+with three calls per block. The 32,768-point fixture uses seed `7731721`
+and CPU 12, with two calls per block. The grid control uses the Cartesian
+product of axes `1:16` scaled by `0.25`, with x first in the nested loops,
+and four calls per block on CPU 2.
+
+Warm each resident worker twice. Time `ripserer(Alpha, points; dim_max=2,
+threshold=Inf)` and verify endpoints and ordered birth and death indices at
+every call. On the uniform clouds use the six three-arm orders, including
+GUDHI 3.13.0 in safe mode with diameters and F₂. Compare its endpoints
+with relative tolerance `1e-6` and absolute tolerance `1e-8`, including
+essential classes. Alternate the two Julia arms for six blocks on the grid.
 
 ## Unrestricted ToMATo clustering
 

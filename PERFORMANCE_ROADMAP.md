@@ -819,6 +819,36 @@ All 49 fast backend test
 sets passed on Julia 1.12.5. [Samples and exact checks](docs/maintenance/2026-11-29-rips-sparse-frontier-results.jsonl) ·
 [Reproduction protocol](benchmarks/performance/README.md#sparse-rips-collapse-frontier)
 
+#### Tiled symmetric ranks in large Rips components
+
+Above 4,096 vertices per dense component, 32×32 triangular tiles store
+each symmetric rank once while keeping nearby ranks close in memory. On
+components with at least 1,048,576 edges, the first sweep reads grade
+boundaries directly from the original sorted run. Later sweeps still use
+the updated ranks.
+
+On O(3) with 12,288 points, the collapse stage's managed allocation fell
+from 396.82 to 246.61 MB per call. In the same-process full comparison,
+Vietoris–Rips through H₃ took 3.231 s in the baseline and 3.071 s with the
+change. The optimized arm finished first in all six blocks, with a paired
+time ratio interval of 0.925–0.965. The shortest batch took 3.026 s. On
+8,192 points, the collapse stage went from 951 to 907 ms and finished
+first in all six blocks.
+
+A separate comparison using resident workers measured 3.156 and 3.163 s
+on the 12,288-point input. Its paired time ratio interval of 0.997–1.032
+included 1. The cumulative peak RSS fell by 104 MiB. Weighted CSC graphs,
+barcodes, and the ordered simplex locations matched for all 36,694
+intervals across the two inputs.
+
+The integrated rank and simplex-decoding changes, measured separately with
+four workers on 12,288 points, took 2.530 s versus 2.743 s in the baseline
+and 4.766 s in Perseus 6.1.0. The integrated Julia arm finished first
+in all six blocks, with batches of at least 4.997 s. Its paired time ratio
+interval against the baseline was 0.890–0.945. The maximum sampled worker
+RSS fell from 2,167 to 1,975 MiB. [Samples and exact checks](docs/maintenance/2026-11-29-rips-tiled-rank-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#tiled-ranks-for-large-rips-components)
+
 ### Cubical follow-up
 
 TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.
@@ -1910,6 +1940,42 @@ two performance cores. The
 51 fast backend test sets passed on Julia 1.12.5. [Component and integrated measurements](docs/maintenance/2026-11-29-cubical-strips-and-records-results.jsonl) ·
 [Reproduction protocol](benchmarks/performance/README.md#parallel-2d-preparation-and-compact-intervals)
 
+#### Bounded work buffers for deferred cubical images
+
+The deferred-image sweeps share one idle slot for provisional parents,
+square grades, and masks. An eligible call takes exclusive ownership until
+the sweeps finish. The slot retains at most 72 MiB and matches the element
+type and vector lengths on reuse. The returned filtration and cell records
+contain their own data.
+
+| Public 2D path | Previous Julia | Reused buffers | FlashCubical 0.1.0 | Julia managed allocation before / after |
+|---|---:|---:|---:|---:|
+| Enlarged Lena 2,048², two cores available | 87.84 ms | **79.16 ms** | 187.97 ms | 112.79 / 41.46 MB |
+| Uniform 1,024², two cores available | 103.74 ms | **99.86 ms** | 113.18 ms | 80.58 / 62.74 MB |
+| Uniform 1,024², one core | 91.15 ms | **81.86 ms** | 93.06 ms | 80.58 / 62.74 MB |
+
+The shortest batch took 508 ms. All endpoint multisets matched
+FlashCubical on the two images, and the two Julia versions had identical
+ordered birth and death locations. The cumulative peak of the Lena Julia
+worker fell from 1,084 to 775 MiB and the two-core uniform peak fell from
+799 to 734 MiB. On one core the uniform peak was effectively unchanged.
+The alternative that recomputes square grades also reduced allocation.
+The combined experiment in the archive measures its time and memory
+trade-off separately. [Samples and concurrency checks](docs/maintenance/2026-11-29-cubical-image-scratch-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#bounded-cubical-image-scratch)
+
+#### Short-support reductions in 3D volumes
+
+A prototype reduces a column of up to two ranks directly until it needs
+the pivot tree. The first Bonsai 128³ series went from 404.6 to 387.3 ms
+and all six paired blocks finished sooner. The final resident repeat
+measured 430.9 and 429.4 ms with a paired interval of 0.908–1.037.
+FlashCubical took 498.5 ms. On uniform 128³, Julia measured 1.547 and
+1.540 s, compared with 2.021 s in FlashCubical. The Julia time ratio
+interval was 0.895–1.078. These final runs matched 811,949 interval
+endpoints, plus their ordered locations between the Julia revisions.
+[Prototype samples and validation](docs/maintenance/2026-11-29-cubical-short-support-results.jsonl)
+
 ### Alpha complex follow-up
 
 For Float64 clouds in 2D and 3D, `Alpha` computes triangle and tetrahedron
@@ -1969,6 +2035,32 @@ infinite cutoff and two finite cutoffs per case. All 135 interval multisets
 matched GUDHI's exact mode after filtering roundoff-length intervals. A
 separate check compared the complete, unfiltered Dragon and uniform barcodes.
 [Raw results and hashes](docs/maintenance/2026-11-26-alpha-results.jsonl#L19) · [Reproduction commands](benchmarks/performance/README.md#alpha-complex-follow-up)
+
+#### Checked roots for decoding triangle and tetrahedron indices
+
+The decoder estimates the first vertex of a triangle or tetrahedron and
+corrects that estimate with exact binomial comparisons. The checked root
+path covers Int64 and Int128 indices through the supported fast range.
+The generic search handles larger indices. This reduces the work in
+Alpha grade propagation and the persistence reduction.
+
+| Complete Alpha H₀–H₂ on one core | Previous Julia | Checked roots | GUDHI 3.13.0 safe |
+|---|---:|---:|---:|
+| Uniform 3D, 16,384 points | 794.05 ms | **751.36 ms** | 871.95 ms |
+| Independent uniform 3D, 32,768 points | 1.782 s | **1.705 s** | 1.962 s |
+| Regular grid, 4,096 points | 156.34 ms | **151.82 ms** | |
+
+The 16,384-point and regular-grid cases finished first in all six paired
+blocks against the previous Julia. The 32,768-point Julia comparison had
+a paired ratio interval of 0.875–1.021. Julia finished first against
+GUDHI in all 12 uniform-cloud blocks. The shortest batches took 2.121 s
+and 3.260 s on the two uniform clouds. The endpoints of all 268,143
+uniform-cloud intervals agreed with GUDHI within 1.03 × 10⁻¹¹. All ordered
+endpoints and simplex IDs were exact between the Julia revisions, including
+on the grid. The base simplex suite passed 1,240 assertions on Julia 1.10.10 and
+1.12.5. [Samples and alternate estimates](docs/maintenance/2026-11-29-alpha-checked-roots-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#large-alpha-complexes-and-simplex-decoding) ·
+[GUDHI AlphaComplex reference](https://gudhi.inria.fr/python/3.13.0/delaunay_complex_ref.html#alpha-complex-reference-manual)
 
 ### Exact bottleneck distance follow-up
 
