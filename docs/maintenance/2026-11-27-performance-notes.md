@@ -4,15 +4,17 @@ A campanha de 26 a 29 de novembro melhorou a persistência exata em nuvens de po
 
 ## Resultados das mudanças integradas
 
-Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com Julia 1.12.5. Cada linha usa a entrada e o protocolo da rodada indicada. As linhas cúbicas 3D medem o processo inteiro quando a coluna de entrada indica um volume uniforme. As linhas de Bonsai, Rips, cúbica 2D e Alpha medem chamadas com o processo aquecido.
+Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com Julia 1.12.5. Cada linha usa a entrada e o protocolo da rodada indicada. As rodadas cúbicas uniformes em 208³ e 256³ medem o processo inteiro. As linhas de Bonsai, Rips, cúbica 2D, cúbica 46³ e Alpha medem chamadas com o processo aquecido.
 
 | Operação e entrada | Julia anterior | Julia otimizado | Concorrente na mesma rodada | Amostras e verificações |
 |---|---:|---:|---:|---|
 | Rips H₀–H₃, O(3) com 12.288 pontos | 3,706 s | **3,589 s** | Perseus 5,642 s | [Rips](2026-11-26-rips-results.jsonl#L796) |
+| Rips H₀–H₃, O(3) com 12.288 pontos, processos reutilizados | 3,733 s | **3,599 s** | Perseus 6,328 s | [Mesclagem paralela](2026-11-29-rips-parallel-merge-results.jsonl) |
 | Cúbica H₀–H₁, Lena ampliada a 2048² | 133,39 ms | **108,01 ms** | FlashCubical 182,40 ms | [Cúbica 2D](2026-11-26-cubical-results.jsonl) |
 | Cúbica H₀–H₂, volume uniforme 208³ | 8,94 s e 1,51 GiB | **8,61 s e 1,34 GiB** | FlashCubical 8,98 s e 1,20 GiB | [Cúbica 3D](2026-11-27-cubical-sorted-pairs-results.jsonl) |
 | Cúbica H₀–H₂, volume uniforme 256³ | 17,76 s e 2,13 GiB | **17,30 s e 2,14 GiB** | FlashCubical 19,78 s e 2,20 GiB | [Cúbica 3D](2026-11-27-cubical-sorted-pairs-results.jsonl) |
 | Cúbica H₀–H₂, Bonsai 128³ aquecido, dois núcleos | 340 ms | **341 ms** | FlashCubical 413 ms | [Ranks cúbicos](2026-11-27-cubical-sparse-ranks-results.jsonl) |
+| Cúbica H₀–H₂, volume uniforme 46³ aquecido | 54,8 ms | **47,8 ms** | FlashCubical 65,6 ms | [Reuso dos vetores de H₁](2026-11-29-cubical-projection-workspace-results.jsonl) |
 | Alpha H₀–H₂, Dragon com 2.000 pontos | 48,59 ms | **44,15 ms** | GUDHI safe 58,65 ms | [Alpha](2026-11-26-alpha-results.jsonl#L19) |
 | Distância bottleneck exata, 1.024 intervalos por lado | 7,543 s | **6,35 ms** | GUDHI exato 376,8 ms | [Bottleneck](2026-11-26-bottleneck-results.jsonl) |
 | Matching bottleneck exato, 4.096 intervalos por lado | — | **131,7 ms** | Oineus 1,886 s | [Matching bottleneck](2026-11-26-bottleneck-results.jsonl#L25) |
@@ -52,6 +54,12 @@ Os tempos são medianas medidas na mesma máquina, um Intel Core i9-13980HX com 
 
 As rodadas anteriores já haviam reduzido o tempo do 2-esqueleto de Mapper de 35,9 para 0,103 ms, da curva de Euler contínua em 96² de 328 para 2,56 ms, de weak witness de 56,0 para 2,35 ms e de DTM euclidiana com 16.000 pontos de 80,2 para 4,72 ms. [Amostras e condições dos sete benchmarks anteriores](2026-11-26-roadmap.md)
 
+## Rodada com lotes cronometrados mais longos
+
+- **Mesclagem paralela no Rips.** Em O(3) com 12.288 pontos, mesclar as chaves de arestas caiu de 16,4 para 9,7 ms com dois trabalhadores. A preparação completa caiu de 172,7 para 167,0 ms, com lotes de pelo menos 491 ms. Nos benchmarks ponta a ponta, o modo `--resident` passou de 18 para três inicializações de processos por entrada. Entradas de 8.192 e 12.288 pontos somaram 36.694 intervalos idênticos. Julia terminou primeiro nos 12 blocos contra Perseus, com lotes acima de 3 s. Os intervalos de 95% da comparação entre revisões Julia incluíram 1. [Método](../../PERFORMANCE_ROADMAP.md#parallel-merge-of-large-backward-edge-key-runs) · [Amostras](2026-11-29-rips-parallel-merge-results.jsonl)
+- **Blocos retangulares na validação de Rips.** Com dois trabalhadores e ao menos 8.192 pontos, a verificação percorre blocos de 16×32. Na matriz Float32 de 12.288 pontos, a etapa caiu de 51,2 para 43,0 ms. Em 8.192 pontos, caiu de 22,4 para 19,4 ms em Float32 e de 27,5 para 23,3 ms em Float64. Os três casos ganharam nos oito blocos pareados. O menor lote desses casos durou 181 ms. [Método](../../PERFORMANCE_ROADMAP.md#rectangular-tiles-for-parallel-distance-validation) · [Amostras](2026-11-29-rips-rectangular-validation-results.jsonl)
+- **Reuso dos pivôs e suportes de H₁ cúbico.** Em 46³, o tempo caiu de 54,8 para 47,8 ms e as alocações de 15,83 para 13,87 MB por chamada. Julia terminou antes de sua revisão anterior e de FlashCubical nos seis blocos, com lotes de pelo menos 759 ms. O pico de RSS subiu de 438 para 448 MiB. No Bonsai 64³, as alocações caíram de 13,42 para 11,31 MB, com diferença de tempo inconclusiva entre as revisões Julia. As verificações nos volumes 46³, 64³ e 128³ cobriram 809.149 intervalos iguais aos do FlashCubical e preservaram as localizações ordenadas em Julia. [Método](../../PERFORMANCE_ROADMAP.md#reusing-temporary-cubical-pivots-and-supports) · [Amostras](2026-11-29-cubical-projection-workspace-results.jsonl)
+
 ## Protótipos cúbicos arquivados
 
 No branch local `experiment/cubical-compact-pivots` de TDARipserer, `94a2ef3` compacta os pivôs ativos e adia a criação de intervalos H₁. Em 256³, os seis blocos completos mediram 19,45 s e 2,37 GiB, contra 19,95 s e 2,75 GiB para a base daquela rodada. [Amostras do protótipo H₁](2026-11-27-cubical-compact-prototypes-results.jsonl)
@@ -65,6 +73,8 @@ A validação seguinte completou os seis blocos em 208³, 256³ e Bonsai 128³. 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
 | TDARipserer.jl | `68d0e9d`, `10d26c0`, `9a1fb8d`, `eeadb56`, `4e10448`, `a070b49`, `f2292e7`, `8c04d95`, `d3b142a`, `2157481`, `e83acc0` | Rips exato, cúbica, Alpha, memória cúbica 3D, inicialização, validação de distâncias e ranks compactos |
+| TDARipserer.jl | `98afb09`, `07af45b`, `ee1b06a` | Mesclagem paralela de chaves, reuso de vetores cúbicos e blocos retangulares na validação de Rips |
+| JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | MetricSpaces.jl | `d4bcefa`, `c05a2fd`, `230f599`, `735bab7` | Curvas de Euler, estimativas euclidianas de densidade e conversão direta de coordenadas |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
@@ -72,4 +82,4 @@ A validação seguinte completou os seis blocos em 208³, 256³ e Bonsai 128³. 
 
 Os arquivos de resultados das rodadas finais incluem hashes dos arquivos de produção. O branch local `experiment/mapper-indexed-pullbacks` contém `ebc950b`, a referência Julia dos testes de DBSCAN. [Comandos e revisões de referência](../../benchmarks/performance/README.md)
 
-As suítes de TDAmapper e ToMATo passaram em Julia 1.12.5. Os testes dos backends rápidos do TDARipserer passaram em Julia 1.10.10 e 1.12.5.
+As suítes de TDAmapper e ToMATo passaram em Julia 1.12.5. A revisão integrada do TDARipserer passou nas 9.021 verificações dos backends rápidos em Julia 1.12.5 e nas 23 verificações direcionadas em Julia 1.10.10.

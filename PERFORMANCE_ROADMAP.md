@@ -647,6 +647,80 @@ intervals. All 45 fast backend test sets passed on Julia 1.10.10 and 1.12.5.
 [Raw samples, key probes, and barcode checks](docs/maintenance/2026-11-29-rips-parallel-preparation-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#parallel-dense-matrix-preparation)
 
+#### Parallel merge of large backward edge-key runs
+
+When two workers are available and the two sorted runs contain at least
+1,048,576 keys in total, a binary search finds the same partition key in
+both runs. Each worker merges one pair of subranges into a disjoint part
+of a single output vector. The probes checked the full sorted key vector
+after every call.
+
+| O(3) matrix | Serial merge | Parallel merge | Managed allocations |
+|---|---:|---:|---:|
+| 8,192 points | 5.56 ms | 3.32 ms | 16.98 MB in each arm |
+| 12,288 points | 16.37 ms | 9.75 ms | 38.22 MB in each arm |
+
+At 12,288 points, the same-process preparation probe including validation,
+key collection, sorting, and merge took 172.73 ms with a serial merge and
+167.02 ms with a parallel merge. The paired bootstrap interval for the time
+ratio was 0.954–0.995. The shortest full preparation batch took 491 ms.
+
+The benchmark runner's resident mode starts three workers per fixture and
+reuses them across all six arm orders. Each worker verifies every warm-up
+and timed barcode against its first result. The driver then compares each
+block's barcode across arms. Memory samples track the cumulative peak of
+the corresponding worker process.
+
+| Exact H₀–H₃ over F₂, resident workers | Previous Julia | Parallel merge | Perseus 6.1.0 |
+|---|---:|---:|---:|
+| O(3), 8,192 points | 1.441 s | 1.330 s | 2.599 s |
+| O(3), 12,288 points | 3.733 s | 3.599 s | 6.328 s |
+
+The shortest timed batch took 3.136 s. Julia finished first in all 12
+blocks against Perseus. The paired intervals between Julia revisions
+included 1 in both workloads. The two Julia versions agreed on all
+36,694 intervals, their ordered locations, and their weighted collapsed
+graphs. All 46 fast backend test sets passed on Julia 1.10.10 and 1.12.5.
+
+Fusing the check with a count across the entire worker range preserved
+the keys. In production-style preparation probes at 12,288 points, the
+median went from 189.07 to 184.11 ms, with a paired interval of
+0.965–1.014. A separate tile-emission probe improved the sparse 4,096-point
+sphere from 13.33 to 10.64 ms while increasing its managed allocations.
+At 12,288 points that alternative took 225.99 ms against 221.66 ms for
+the separate stages in the repeat.
+
+[Raw timings and exact checks](docs/maintenance/2026-11-29-rips-parallel-merge-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#parallel-backward-edge-key-merge)
+
+#### Rectangular tiles for parallel distance validation
+
+On matrices with at least 8,192 vertices and two Julia workers, the
+positivity and symmetry check uses 16×32 tiles to reuse more of each row
+block. Smaller matrices and serial validation use 16×16 tiles. Invalid
+inputs still report the first error in the established order.
+
+| Resident distance matrix | Previous validation | Rectangular tiles | Paired 95% interval |
+|---|---:|---:|---:|
+| O(3), 8,192, Float32 | 22.42 ms | 19.41 ms | 0.857–0.900 |
+| O(3), 8,192, Float64 | 27.53 ms | 23.33 ms | 0.816–0.898 |
+| O(3), 12,288, Float32 | 51.20 ms | 43.04 ms | 0.833–0.867 |
+| Sphere, 4,096, Float32 | 4.92 ms | 4.95 ms | 0.936–1.092 |
+
+The validation stage finished sooner in all eight paired blocks for each
+O(3) input. The shortest of those blocks took 181 ms. The smaller sphere
+serves as a control for the 8,192-vertex gate. Tests cover a partial
+rectangular tile and invalid entries on both sides of the split.
+
+With rectangular validation, parallel key merging, and cubical workspace
+reuse integrated, all 46 fast backend test sets passed on Julia 1.12.5.
+The three targeted test sets passed on Julia 1.10.10. The integrated
+revision again matched the weighted collapsed graphs and all 36,694
+ordered Rips intervals and locations at 8,192 and 12,288 points.
+
+[Raw validation samples and source revisions](docs/maintenance/2026-11-29-rips-rectangular-validation-results.jsonl) ·
+[Reproduction protocol](benchmarks/performance/README.md#rectangular-distance-validation)
+
 ### Cubical follow-up
 
 TDARipserer now constructs the cubemap with separable maxima and contracts local zero pairs before sorting the primal and dual forests. In 2D, the primal forest excludes shared edges from the dual pass. In 3D, both forests clear the middle matrix. The remaining H₁ reduction uses linear cell IDs, compact cofacet masks, and cached reduced columns. Caching the reduced columns brought the Bonsai H₁ stage down from about 841 ms with source-edge reconstruction to 105 ms.
@@ -1653,6 +1727,33 @@ sequential and concurrent calls on different inputs of the same shape.
 
 [Timing, allocations, RSS and output verification](docs/maintenance/2026-11-28-cubical-packed-scratch-results.jsonl) ·
 [Reproduction commands](benchmarks/performance/README.md#reusing-the-packed-cubemap-between-calls)
+
+#### Reusing temporary cubical pivots and supports
+
+Ranked reductions can borrow the temporary pivot and support vectors from
+a single slot. Taking them removes them from the slot until reduction
+finishes. The workspace is eligible on ranked inputs with at most 524,288
+row candidates. The slot retains vectors whose live entries account for
+at most 1.5 MiB. Julia can reserve additional vector capacity. The returned
+intervals and their filtrations have independent storage.
+
+| Float64 volume | Previous Julia | Reused vectors | FlashCubical 0.1.0 | Managed allocation before / after |
+|---|---:|---:|---:|---:|
+| Uniform 46³ | 54.8 ms | **47.8 ms** | 65.6 ms | 15.83 / 13.87 MB |
+| Normalized Bonsai 64³ | 72.8 ms | 71.8 ms | 81.6 ms | 13.42 / 11.31 MB |
+
+The 46³ comparison used 16 timed calls per worker. The shortest measured
+batch took 759 ms. Julia finished first in all six paired blocks against
+both reference arms, with a Julia-to-previous 95% ratio interval of
+0.845–0.916. The median peak RSS on 46³ increased from 438 to 448 MiB.
+FlashCubical used 56 MiB. The paired interval between Julia revisions
+included 1 for Bonsai. Exact checks covered 809,149 intervals on 46³,
+normalized Bonsai 64³, and uniform 128³. All barcodes matched FlashCubical,
+and the ordered locations matched between Julia versions. The test suite
+exercises concurrent calls with different shapes and numeric types.
+
+[Raw timings and exact checks](docs/maintenance/2026-11-29-cubical-projection-workspace-results.jsonl) ·
+[Reproduction commands](benchmarks/performance/README.md#reusing-temporary-cubical-pivots-and-supports)
 
 ### Alpha complex follow-up
 

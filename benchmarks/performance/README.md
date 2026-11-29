@@ -380,6 +380,44 @@ per arm. For the stage tests, load the matrix once and time
 Compare the serial tile traversal and key collection with the automatic
 two-worker methods. Verify the full key vectors after each call.
 
+### Parallel backward edge-key merge
+
+Set `BEFORE_RIPS_MERGE` to the project resolved at TDARipserer `148e608` and
+`AFTER_RIPS_MERGE` to the project resolved at `98afb09`.
+
+```sh
+for run in 'o3-8192 3 0,2' 'o3-12288 2 10,12'; do
+    read -r fixture samples cpus <<EOF
+$run
+EOF
+    python "$B/scale_rips.py" "$OUT/merge-$fixture" --resident --case "$fixture" \
+        --fixture-seed 20261126 --samples-per-block "$samples" --passes 10 \
+        --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_MERGE" \
+        --julia-project "$AFTER_RIPS_MERGE" >"$OUT/merge-$fixture.jsonl"
+done
+```
+
+Prepare the two sorted edge-key runs once for the isolated merge probe.
+For the preparation probe, include validation and construction of both
+runs in every timed call. Keep the input matrix resident and alternate the
+two implementations over six blocks on CPU IDs 10 and 12.
+
+### Rectangular distance validation
+
+Use `prepare_fixtures` from `scale_rips.py` as above to generate the
+`o3-8192`, `o3-12288`, and `sphere-4096` distance matrices. Load each
+matrix as Float32 once, outside the timer. Also test the 8,192-point O(3)
+matrix converted to Float64. Load the validation functions from
+TDARipserer `148e608` under separate names alongside their equivalents
+from `ee1b06a` in one Julia 1.12.5 process. Run both implementations of
+`_check_distance_matrix` on the shared matrix before timing, with two
+workers pinned to CPUs 4 and 6. Run eight paired blocks with alternating
+arm order. Use 10 Float32 calls and 8 Float64 calls per arm at 8,192
+points, 5 Float32 calls at 12,288, and 24 Float32 calls at 4,096. Check
+that each call succeeds and take the median of the eight block means.
+The samples include the prototype with a lower size gate and the final
+gate at 8,192 vertices.
+
 ### Exact bottleneck distance
 
 Run the distance-only comparison on the same 4,096 intervals per diagram.
@@ -1121,6 +1159,27 @@ For every worker, average the timed calls after the two warmups. Report the
 median across the six blocks for time, allocated bytes and GC time. For the
 paired time ratios, divide the optimized average by the comparison average in
 each block and bootstrap their median by resampling the six paired blocks.
+
+#### Reusing temporary cubical pivots and supports
+
+Set `BEFORE_CUBICAL_PROJECTION` to the project resolved at TDARipserer
+`148e608` and `AFTER_CUBICAL_PROJECTION` to the project resolved at
+`07af45b`. Use the same Float64 fixtures and the pinned FlashCubical 0.1.0.
+
+```sh
+for run in 'float46 46 34857 16' 'bonsai64-normalized 64 10912 12'; do
+    read -r fixture side intervals samples <<EOF
+$run
+EOF
+    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+        --previous-project "$BEFORE_CUBICAL_PROJECTION" --julia-project "$AFTER_CUBICAL_PROJECTION" \
+        --cpu 8 --samples "$samples" >"$OUT/projection-$fixture.jsonl"
+done
+```
+
+Run `--verify-only` on those two inputs. Also verify uniform 128³ with
+763,380 intervals. Summarize the medians of the six worker means after
+the two warm-up calls. The 128³ fixture checks the uncached reduction.
 
 ## Alpha complex follow-up
 
