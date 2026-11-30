@@ -312,7 +312,7 @@ Adiar apenas o NearestNeighbors reduziu a primeira chamada de Rips indexado de 2
 
 O commit `ed07a27` monta a máscara de vizinhanças diretamente das arestas do CSC e mantém a matriz densa para consultar os graus. O novo limiar ativa esse caminho para grafos colapsados de até 1.024 vértices com índices de 64 ou 128 bits. A política adaptativa passou de uma para cinco passadas no toro de 672 pontos e de duas para seis no toro de 784. Todos os intervalos coincidiram entre os braços. A escolha de outro grafo com `passes=:auto` pode mudar localizações e representantes. Com sete passadas fixas em 672 pontos, o CSC ponderado, as localizações ordenadas e os representantes conferiram, e a mediana passou de 228,07 para 135,34 ms.
 
-No toro de 784 pontos, as alocações Julia por chamada caíram de 97,97 para 58,03 MB, e o pico por processo caiu de 876.332 para 841.668 KiB. O processo Perseus ocupou 50.512 KiB. Em 1.152 pontos esparsos, a comparação entre 2,47 e 2,39 ms ficou dentro da variação medida. Os lotes duraram pelo menos 450 ms com dois núcleos disponíveis para cada braço. As suítes direcionadas passaram 69 verificações em Julia 1.10.10 e 1.12.5. [Amostras, perfis, hashes e testes](2026-11-29-rips-collapsed-csc-results.jsonl)
+No toro de 784 pontos, as alocações Julia por chamada caíram de 97,97 para 58,03 MB, e o pico por processo caiu de 876.332 para 841.668 KiB. O processo Perseus ocupou 50.512 KiB. Em 1.152 pontos esparsos, a comparação entre 2,47 e 2,39 ms ficou dentro da variação medida. Os lotes duraram pelo menos 450 ms com dois núcleos disponíveis para cada braço. As suítes direcionadas passaram 69 verificações em Julia 1.10.10 e 1.12.5. A suíte completa dos backends rápidos passou 9.295 verificações em 60 grupos em Julia 1.12.5. [Amostras, perfis, hashes e testes](2026-11-29-rips-collapsed-csc-results.jsonl)
 
 ## Fila de pivôs e fronteiras repetidas em Betti bigraduado
 
@@ -328,6 +328,18 @@ No toro de 784 pontos, as alocações Julia por chamada caíram de 97,97 para 58
 O commit `228affe` enfileira os pivôs tocados durante a contração, atualiza a paridade apenas das linhas envolvidas e reaproveita os vetores temporários. Depois da contração, descarta uma fronteira se o mesmo suporte já está disponível numa posição da grade menor ou igual nos dois eixos. Fronteiras iguais em graus incomparáveis podem ser necessárias e têm um teste de regressão. No maior anel, as alocações por chamada passaram de 130,47 para 62,29 MB. O controle sem pares canceláveis teve latência compatível com a anterior. As alternativas com vetor contíguo e XOR de palavras ficaram registradas nas ablações.
 
 As medianas usam seis blocos pareados de pelo menos 750 ms com um núcleo e a bifiltração já preparada. As três tabelas de Betti coincidiram em todas as chamadas. A vantagem sobre mpfree no anel de 34.021 símplices ficou dentro da variação medida. O mpfree continua à frente no maior anel. Passaram 141 verificações da suíte em cada uma das duas versões Julia e 680 contra a redução densa e a função de Hilbert. [Amostras, assinaturas, sementes e ablações](2026-11-29-bigraded-coface-frontier-results.jsonl)
+
+## Carregamento do índice espacial em Rips e controle de Alpha
+
+| Operação | Primeira chamada, referência | Primeira chamada, sob demanda |
+|---|---:|---:|
+| Grafo de raio forçado, 32.768 pontos | 2,186 s | 1,820 s |
+| Grafo de raio automático, 24.576 pontos | 2,420 s | 2,229 s |
+| Rips reduzido H₀–H₁, 8.192 pontos | 7,618 s | 7,034 s |
+
+O protótipo adia o carregamento do NearestNeighbors até a primeira busca indexada. Os seis blocos de cada comparação usaram processos novos com o cache do pacote já construído, e a tabela mede a primeira chamada após importar o pacote. Os lotes aquecidos duraram pelo menos 600 ms. Os grafos ponderados, os intervalos e as localizações coincidiram.
+
+O protótipo ficou como experimento. O controle de Alpha com 4.096 pontos repetiu o aumento de tempo aquecido em dois tipos de núcleo. No núcleo de desempenho, passou de 107,6 para 120,4 ms, com intervalo pareado da razão entre 1,005 e 1,167. Em 12 blocos somados, a mediana da razão foi 1,115. Os testes direcionados e o Aqua passaram em Julia 1.12.5 e 1.10.10. [Amostras frias e aquecidas, testes e assinaturas](2026-11-29-rips-deferred-neighbors-results.jsonl)
 
 ## Revisões dos pacotes
 
