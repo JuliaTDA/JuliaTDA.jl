@@ -341,6 +341,31 @@ O protótipo adia o carregamento do NearestNeighbors até a primeira busca index
 
 O protótipo ficou como experimento. O controle de Alpha com 4.096 pontos repetiu o aumento de tempo aquecido em dois tipos de núcleo. No núcleo de desempenho, passou de 107,6 para 120,4 ms, com intervalo pareado da razão entre 1,005 e 1,167. Em 12 blocos somados, a mediana da razão foi 1,115. Os testes direcionados e o Aqua passaram em Julia 1.12.5 e 1.10.10. [Amostras frias e aquecidas, testes e assinaturas](2026-11-29-rips-deferred-neighbors-results.jsonl)
 
+## Fronteiras esparsas e construção de bifiltrações
+
+| Entrada, com bifiltração preparada | Julia anterior | Julia otimizado | multipers 2.6.1 + mpfree |
+|---|---:|---:|---:|
+| H₁, anel elíptico de 77.049 símplices | 142,31 ms | **44,92 ms** | 100,98 ms |
+| H₁, anel de 45.410 símplices | 62,58 ms | **23,97 ms** | 56,14 ms |
+| H₁, dois anéis com 30.297 símplices | 43,24 ms | **19,21 ms** | 44,42 ms |
+| H₂, casca de 83.481 símplices | 251,15 ms | **82,98 ms** | 232,20 ms |
+
+O commit `f58b1c4` representa as fronteiras curtas por tuplas de índices, identifica suportes repetidos durante a contração e reutiliza o espaço de trabalho dos ranks. Os conjuntos maiores passaram de 135,36 para 25,30 MB alocados por chamada no anel elíptico e de 171,46 para 25,54 MB na casca. Uma tabela densa para localizar arestas das faces ficou como ablação. Os seis blocos pareados por caso duraram pelo menos 780 ms, com as mesmas três tabelas de Betti em todas as chamadas. A suíte passou 141 verificações em Julia 1.10.10 e 1.12.5, além de 680 contra a redução densa e a função de Hilbert. [Amostras, sementes, assinaturas e ablações](2026-11-29-bigraded-sparse-supports-results.jsonl)
+
+O commit `fc0e714` reaproveita os símplices e graus que os construtores de function-Rips já geram. O caminho esparso até triângulos já entrega a ordem canônica. Os demais agrupam os símplices por dimensão preservando a ordem de vértices dentro de cada dimensão. Na nuvem elíptica de 512 pontos, a construção de 70.493 símplices passou de 162,73 para 12,10 ms. O fluxo da nuvem às tabelas de Betti passou de 185,02 para 42,93 ms e de 160,00 para 32,12 MB alocados por chamada. Na casca de 45.240 símplices, o mesmo fluxo passou de 158,33 para 28,36 ms pelo caminho esparso e de 174,24 para 54,99 ms pelo denso. São comparações entre as duas revisões Julia, com seis blocos de pelo menos 800 ms. A ordem, os graus e as três tabelas coincidiram. As 159 verificações da suíte passaram em cada versão Julia. [Amostras ponta a ponta, assinaturas e testes](2026-11-29-function-rips-clique-results.jsonl)
+
+## Índices de pivôs no Rips compactado
+
+O commit `e807e07` usa índices inteiros como chaves dos pivôs e mantém os graus nas cadeias. No elipsoide independente de 960 pontos com três passadas fixas, as tabelas de pivôs de H₂ e H₃ ocuparam 32% menos espaço cada. As alocações por chamada passaram de 83,24 para 76,42 MB. A diferença de latência entre 331,09 e 328,80 ms ficou dentro da variação medida. O grafo ponderado, as localizações ordenadas e os representantes coincidiram. O pico de memória do processo variou entre as rodadas.
+
+No mesmo elipsoide com `passes=:auto`, a revisão integrada levou 157,69 ms e o Perseus 6.1.0 levou 208,14 ms. Os intervalos de H₀–H₃ coincidiram. Na comparação com três passadas fixas, o Perseus ficou à frente. Os lotes duraram pelo menos 550 ms. A suíte direcionada de Rips passou 197 verificações em Julia 1.10.10 e 1.12.5. [Amostras, perfis e testes](2026-11-29-rips-pivot-workspace-results.jsonl)
+
+## Montagem das colunas de Alpha
+
+O commit `c0b1382` percorre o dicionário de graus diretamente durante a montagem das colunas. As alocações por chamada passaram de 196,44 para 176,96 MB na grade embaralhada de 32.768 pontos, de 298,54 para 263,26 MB na grade anisotrópica de 49.210 pontos e de 205,93 para 186,45 MB na nuvem uniforme de 32.768 pontos. A conectividade do Qhull, a adjacência, os graus e as localizações dos intervalos coincidiram.
+
+Na repetição anisotrópica, a mediana passou de 3,876 para 3,772 s e o pico residente de 946,24 para 940,02 MiB. O intervalo de 95% da razão pareada ficou entre 0,940 e 0,997. A primeira rodada anisotrópica teve um intervalo que incluiu 1. O GUDHI 3.13.0 levou 2,681 s na repetição, com os mesmos intervalos. As suítes de Alpha, Custom e Rips passaram juntas 408 verificações em Julia 1.10.10 e 1.12.5 com os dois commits integrados. [Amostras e assinaturas de Alpha](2026-11-29-alpha-column-stream-results.jsonl) · [Validação integrada](2026-11-29-rips-pivot-workspace-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -362,12 +387,14 @@ O protótipo ficou como experimento. O controle de Alpha com 4.096 pontos repeti
 | TDARipserer.jl | `37163cc` | Reuso de cofacetas compactas em dimensões intermediárias de Rips colapsado |
 | TDARipserer.jl | `b1b3455`, `8b710ba` | Seleção adaptativa de passadas de Rips e menos alocações na conectividade Alpha |
 | TDARipserer.jl | `ed07a27` | Vizinhanças compactas construídas a partir das arestas CSC colapsadas |
+| TDARipserer.jl | `e807e07`, `c0b1382` | Chaves compactas de pivô em Rips e montagem direta de colunas em Alpha |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
 | JuliaTDA.jl | `804a5b5` | Reuso de dependências de fronteiras entre níveis |
 | JuliaTDA.jl | `4ebbd52`, `5927a47` | Bases de Koszul compartilhadas e orientação de grades alongadas |
 | JuliaTDA.jl | `228affe` | Fila de pivôs e poda de fronteiras repetidas em Betti bigraduado |
+| JuliaTDA.jl | `f58b1c4`, `fc0e714` | Fronteiras esparsas de Koszul e construção direta de bifiltrações de function-Rips |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
