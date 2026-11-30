@@ -235,6 +235,8 @@ Em `6d2a9ac`, o algoritmo cancela pares de fronteira na mesma posição da grade
 
 As três tabelas de Betti coincidiram em todos os lotes, incluindo o controle sem pares de fronteira da mesma grade. A versão Julia ganhou os seis blocos na nuvem de 1.092 símplices contra o mpfree. No anel de 1.544 e nas cascas de H₂, o intervalo de 95% da razão contra o mpfree incluiu 1. A suíte passou 134 verificações em cada uma das versões Julia 1.12.5 e 1.10.10, além de 680 verificações com a referência densa e a função de Hilbert. [Amostras, hashes e variantes](2026-11-29-bigraded-grade-contraction-results.jsonl)
 
+A revisão `804a5b5` memoriza fronteiras que já pertencem ao espaço gerado pelas colunas anteriores. A mesma dependência permanece nos níveis subsequentes, pois eles podem apenas acrescentar colunas. Em nova rodada pareada, o anel de 15.280 símplices passou de 37,78 para 30,73 ms e de 33,35 para 26,23 MB alocados. O mpfree levou 23,32 ms. A nuvem de 14.408 símplices passou de 26,58 para 23,21 ms, com razão pareada de 0,850 contra a base e desempenho compatível com os 23,41 ms do mpfree. Os controles sem pares de mesma grade e de H₂ tiveram razões de latência compatíveis com 1. As três tabelas de Betti permaneceram idênticas em cada chamada. [Amostras, hashes e variantes de eliminação](2026-11-29-bigraded-redundant-boundaries-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -256,6 +258,7 @@ As três tabelas de Betti coincidiram em todos os lotes, incluindo o controle se
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
+| JuliaTDA.jl | `804a5b5` | Reuso de dependências de fronteiras entre níveis |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
