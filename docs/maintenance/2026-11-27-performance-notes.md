@@ -1037,6 +1037,21 @@ Os graus coincidiram bit a bit entre os braços Julia, assim como a ordem dos 4.
 
 No ensaio exploratório 4D com 850 pontos, substituir o teste das arestas por produtos escalares aumentou em 5,3% a soma dos tempos medidos. Evitar regravações idênticas reduziu essa soma em 0,7%, com sinal alternado entre os blocos. [Amostras, tempos de coleta e verificações](2026-11-30-alpha-adjacent-facet-ranks-results.jsonl)
 
+## Reuso dos buffers de ordenação na persistência cúbica 2D
+
+O commit `a479a0b` usa o mesmo par de vetores da ordenação radix para os eventos e para os intervalos de H₀ e H₁. Cada chamada tem vetores próprios, que saem de escopo ao montar o diagrama. Em imagens com muitos intervalos, as três ordenações aproveitam a capacidade já alocada.
+
+| Entrada Float64, H₀–H₁ em F₂ | Intervalos | Mediana Julia anterior → reuso | Alocações por chamada | FlashCubical 0.1.0 | IC 95% da razão Julia reuso/anterior |
+|---|---:|---:|---:|---:|---:|
+| Ruído uniforme, 1.024 × 1.024 | 325.914 | 78,55 → 67,40 ms | 37,63 → 32,41 MB | 87,87 ms | 0,690–0,952 |
+| Lena, recorte de 2.048 × 512 | 9.870 | 13,92 → 14,18 ms | 10,27 → 10,27 MB | 35,69 ms | 0,981–1,037 |
+
+As medianas são das chamadas com os dados carregados, em um núcleo lógico. Os braços Julia alternaram a ordem em seis blocos com pelo menos 3,4 s por braço. Os intervalos de confiança são de bootstrap pareado sobre a mediana da razão dos tempos médios dos blocos. No ruído, o tempo médio caiu nos seis blocos. A coleta de lixo passou de 55,86 para 38,21 ms em média por chamada nessa série.
+
+Em processos Julia separados, o pico de memória do grupo no ruído passou de 447,7 para 441,4 MiB, ante 86,0 MiB no grupo com FlashCubical. Nesses dois blocos por revisão para conferir o pico, as medianas Julia foram 55,70 e 76,38 ms. O efeito no tempo dependeu do protocolo de medição. Todos os grupos rodaram um por vez, com teto de 1 GiB e swap desativado. O maior pico da rodada, incluindo testes, foi de 538,9 MiB, sem eventos de OOM.
+
+As versões Julia conferiram bit a bit os extremos, a ordem e as localizações dos 335.784 intervalos. Os extremos também coincidiram com FlashCubical 0.1.0. Passaram 65 verificações focadas em cada versão, Julia 1.12.5 e 1.10.10, com checagem de limites e controles de empates, variação do tamanho dos buffers e chamadas concorrentes. [Amostras, resumos por bloco e limites](2026-11-30-cubical-image-order-workspace-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
