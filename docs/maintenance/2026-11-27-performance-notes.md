@@ -573,6 +573,25 @@ Cada medição em processo aquecido inclui a construção do complexo e a persis
 
 As revisões Julia produziram os mesmos graus e adjacências, extremos ordenados e localizações. A maior diferença absoluta nos extremos em relação ao GUDHI foi de 3,61 × 10<sup>-11</sup>. Os testes de Alpha e índices de símplices passaram 1.484 verificações em cada versão do Julia, 1.12.5 e 1.10.10. No perfil exploratório de 114.688 pontos em `Int128`, os maiores tempos foram a redução de H₁ (2,19 s), a triangulação Qhull (1,70 s) e a montagem dos graus (0,95 s). [Amostras, testes e código de reprodução](2026-11-30-alpha-native-dual-results.jsonl)
 
+## Redução de H₁ por índices de linha ordenados em Alpha
+
+| Nuvem | Índice Julia | Julia anterior | Julia atual | GUDHI 3.13.0 | IC 95% Julia atual/anterior | IC 95% Julia atual/GUDHI |
+|---|---|---:|---:|---:|---:|---:|
+| Fina ondulada, 73.728 pontos | `Int64` | 2,754 s | **2,351 s** | 4,826 s | 0,854–0,883 | 0,487–0,505 |
+| Uniforme, 114.688 pontos | `Int64` | 5,703 s | **3,842 s** | 7,908 s | 0,654–0,685 | 0,469–0,492 |
+| Toro ondulado, 118.784 pontos | `Int64` | 3,794 s | **3,360 s** | 7,105 s | 0,863–0,937 | 0,445–0,498 |
+| Uniforme, 143.360 pontos | `Int128` | 8,748 s | **5,987 s** | 10,035 s | 0,681–0,703 | 0,573–0,621 |
+
+Sobre F₂, a nova redução usa a ordem dos triângulos para atribuir índices de linha de 32 bits. Adiciona colunas por XOR numa árvore de bits e guarda referências às colunas originais quando já têm um pivô livre. Para as colunas que sofreram redução, armazena apenas o suporte abaixo do pivô, em máscaras de oito linhas. O limite para esse armazenamento é o número de incidências na matriz original. Pedidos de representantes em H₁ e casos que excedem esse limite usam a redução implícita. Para H₂ terminal, o algoritmo reutiliza a ordem dos triângulos após remover os pivôs de H₁.
+
+Todas as comparações mantiveram a mesma largura de índice nas duas revisões. Cada nuvem percorreu seis blocos com ordens alternadas entre os três processos, presos ao mesmo núcleo lógico de desempenho do Intel Core i9-13980HX. O menor lote durou 2,295 s. Os tempos incluem a construção de Alpha e a persistência até H₂ a partir dos pontos já carregados. A nuvem fina e o toro usaram limiares de diâmetro 0,30 e 0,44. O GUDHI usou precisão `safe`, com conversão dos extremos de raio para diâmetro. [Referência do GUDHI](https://gudhi.inria.fr/python/3.13.0/delaunay_complex_ref.html)
+
+O novo caminho venceu 24 blocos contra a revisão anterior e 24 contra o GUDHI, de 24 em cada comparação. As revisões Julia produziram os mesmos graus, adjacências, extremos ordenados e localizações. A maior diferença absoluta nos extremos em relação ao GUDHI foi 3,61 × 10<sup>-11</sup>. O toro teve um intervalo essencial em H₁ nas três implementações.
+
+No perfil isolado de 114.688 pontos, a montagem do índice de incidência passou de 0,437 para 0,669 s e a redução de H₁ caiu de 2,986 para 0,312 s. Esse perfil começa com o complexo e H₀ preparados. Na mesma nuvem, o fluxo completo passou de 798,4 para 725,7 MB alocados por chamada. As suítes de Alpha e símplices passaram 1.492 verificações em Julia 1.12.5 e 1.10.10. A suíte de backends rápidos passou 11.070 verificações em Julia 1.12.5.
+
+Num piloto da ordenação isolada, uma variante por prefixos produziu a mesma ordem e passou de 156,1 para 44,6 ms por chamada, com alocações de 24,7 e 37,0 MB, respectivamente. Os lotes desse piloto duraram pelo menos 213 ms. [Amostras, sementes, assinaturas, perfis e testes](2026-11-30-alpha-ranked-h1-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -608,6 +627,7 @@ As revisões Julia produziram os mesmos graus e adjacências, extremos ordenados
 | TDARipserer.jl | `e7e3284` | Redução de suportes vazios e unitários no RedZeD e reuso de entradas inversas |
 | TDARipserer.jl | `5b4452d` | Colapso compacto em grafos esparsos maiores e montagem de triângulos com vizinhos reutilizados |
 | TDARipserer.jl | `7f252dd` | Índices nativos de tetraedros na redução dual terminal de Alpha 3D |
+| TDARipserer.jl | `d5871f1` | Redução binária de H₁ em Alpha com índices de linha ordenados |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
