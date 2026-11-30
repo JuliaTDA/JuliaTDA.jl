@@ -1022,6 +1022,21 @@ Foram seis blocos pareados por entrada em um núcleo lógico, com referência em
 
 O commit `f14cd87` calcula os sinais a partir de duas faces pendentes e adota uma faixa de escalas mais conservadora. Foram executadas 29 verificações focadas em cada versão, Julia 1.12.5 e 1.10.10, com checagem de limites. O controle adicional em 4D a 6D cobriu escalas extremas, translações e cofaces alongadas. Os 5.524 sinais aceitos coincidiram com o predicado geométrico, e as outras 27.596 faces ficaram reservadas para o teste anterior. O maior pico dos testes foi de 576,6 MiB, com teto de 1 GiB e zero eventos de OOM. Os tempos da tabela vêm dos pilotos. [Amostras, verificações e hashes](2026-11-30-alpha-barycentric-facets-pilot.jsonl)
 
+## Reuso de coeficientes nos índices das faces Alpha
+
+A partir de cinco vértices, o commit `2a88278` calcula o primeiro índice de face e deriva os demais por diferenças. As faces obtidas ao omitir vértices consecutivos diferem em uma única posição. A contribuição retirada já aparece no primeiro índice. O cálculo é usado na construção dos graus e na montagem das incidências da redução.
+
+| Entrada uniforme 6D, 92 pontos e 242.195 símplices | Julia `f14cd87` | Julia com reuso | GUDHI 3.13.0 `safe` | IC 95% da razão Julia reuso/anterior |
+|---|---:|---:|---:|---:|
+| Montagem dos graus a partir da triangulação | 87,11 ms | 82,53 ms | — | 0,950–0,986 |
+| Construção e persistência sobre F₂ até H₅ | 179,68 ms | 176,20 ms | 536,75 ms | 0,961–0,977 |
+
+Os tempos da tabela são medianas das chamadas. O intervalo usa bootstrap pareado da mediana das razões de tempo médio por bloco. No cálculo completo, essa razão foi de 0,967 e o reuso teve o menor tempo médio nos seis blocos. Cada braço rodou seis blocos de pelo menos 3,4 s em um núcleo lógico, com ordem alternada entre os braços Julia. O GUDHI usou a mesma entrada e o mesmo núcleo em um processo separado. O tempo completo começa com os pontos já carregados.
+
+Os graus coincidiram bit a bit entre os braços Julia, assim como a ordem dos 4.215 intervalos e suas localizações. O GUDHI `exact` confirmou todos os extremos, com diferença máxima de 3,34 × 10⁻¹⁶ e corte de persistência de 10⁻¹⁰ no diâmetro. Passaram 59 verificações focadas em cada versão Julia, 1.12.5 e 1.10.10, com checagem de limites. O pico de toda a rodada foi de 584,5 MiB, com um grupo por vez, teto de 1 GiB, swap desativado e zero eventos de OOM.
+
+No ensaio exploratório 4D com 850 pontos, substituir o teste das arestas por produtos escalares aumentou em 5,3% a soma dos tempos medidos. Evitar regravações idênticas reduziu essa soma em 0,7%, com sinal alternado entre os blocos. [Amostras, tempos de coleta e verificações](2026-11-30-alpha-adjacent-facet-ranks-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
