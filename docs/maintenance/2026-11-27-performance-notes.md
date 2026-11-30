@@ -987,6 +987,25 @@ Os tempos incluem a construção e a persistência sobre F₂ a partir dos ponto
 
 Os 114.900 intervalos coincidiram com GUDHI `exact`, com desvio máximo de 4,45 × 10⁻¹⁶ nos extremos e corte de persistência de 10⁻¹⁰ no diâmetro. Os caminhos Julia preservaram bit a bit a ordem dos intervalos e suas localizações. A suíte passou 284 verificações em cada versão testada, Julia 1.12.5 e 1.10.10, com checagem de limites. O maior pico da rodada foi de 677,8 MiB. As execuções rodaram uma por vez, com teto de 1 GiB e swap desativado, sem eventos de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-ranked-cofaces-results.jsonl)
 
+## Reuso dos vetores da redução indexada de Alpha
+
+O commit `70309d0` usa uma reserva por chamada para as dimensões intermediárias em 4D a 6D. A capacidade usa as contagens de símplices até o limiar da filtração. A montagem reaproveita as posições das colunas, os vetores de incidência e de ordenação e a memória que guarda as cofaces. Cada dimensão usa uma visão tipada dessa memória, e os intervalos guardam os valores dos símplices. Chamadas concomitantes usam reservas próprias. [Visões de memória em Julia](https://docs.julialang.org/en/v1/base/arrays/#Base.reinterpret)
+
+O primeiro piloto, com crescimento dos vetores entre dimensões, passou de 219,07 para 198,86 MB alocados por chamada em 6D e de 166,29 para 160,95 MB em 5D. Em 4D, passou de 157,87 para 160,63 MB. Reservar capacidade uma vez levou as três cargas a 188,16, 143,35 e 148,14 MB, respectivamente, antes do reuso do vetor de cofaces.
+
+Uma versão intermediária atribuía o mapa de colunas em dois ramos antes de capturá-lo na função que consulta as faces. O controle 4D passou a alocar 253,53 MB. A atribuição única restaurou o consumo do controle a 157,87 MB, e a versão com reuso alocou 144,23 MB no ensaio de verificação.
+
+| Cálculo completo | Símplices | Alocações Julia por chamada | Tempo Julia anterior → reuso | GUDHI 3.13.0 `safe` | IC 95% da razão Julia reuso/anterior |
+|---|---:|---:|---:|---:|---:|
+| Uniforme 4D, 4.096 pontos | 732.201 | 157,87 → **144,23 MB** | 0,695 → **0,681 s** | 1,565 s | 0,976–0,992 |
+| Anisotrópica 4D inédita, 4.608 pontos | 823.029 | 166,89 → **151,76 MB** | 0,876 → 0,850 s | 1,693 s | 0,952–1,052 |
+| Anisotrópica 5D, 864 pontos | 945.679 | 166,29 → **135,80 MB** | 1,077 → 1,005 s | 2,214 s | 0,971–1,008 |
+| Uniforme 6D, 240 pontos | 1.146.885 | 219,07 → **177,85 MB** | 1,595 → 1,504 s | 3,409 s | 0,836–1,092 |
+
+O ensaio final alternou os braços Julia a cada chamada dentro do mesmo processo, com seis blocos de pelo menos 3,4 s por braço em um núcleo lógico. Os tempos incluem construção e persistência até H₃, H₄ ou H₅ sobre F₂, com os pontos já carregados. Os tempos do GUDHI nas três entradas conhecidas vêm das rodadas anteriores com as mesmas entradas e o mesmo núcleo. O menor tempo total em 4D com 4.096 pontos se repetiu nos seis blocos. Nas outras três cargas, os intervalos de confiança do efeito no tempo incluíram 1.
+
+Os 189.643 intervalos das quatro entradas coincidiram com GUDHI `exact`, com desvio máximo de 4,45 × 10⁻¹⁶ nos extremos. O corte de persistência foi 10⁻¹⁰ no diâmetro. Um controle com limiar finito de diâmetro 0,24 na entrada 4D inédita também conferiu os 70.609 intervalos. Os caminhos Julia preservaram a ordem e as localizações. A suíte passou 284 verificações em cada versão testada, Julia 1.12.5 e 1.10.10, com checagem de limites. As execuções rodaram uma por vez, com teto de 1 GiB, swap desativado e sem eventos de OOM. O maior pico registrado, incluindo as suítes, foi de 713,0 MiB. [Amostras, verificações e receitas](2026-11-30-alpha-incidence-workspace-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
