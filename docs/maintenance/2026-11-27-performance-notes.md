@@ -707,6 +707,24 @@ Julia venceu 30 de 30 blocos contra a revisão anterior e 30 de 30 contra o Pers
 
 Os barcodes coincidiram exatamente, incluindo 3.661 intervalos no maior elipsoide. As duas revisões Julia também preservaram os grafos colapsados ponderados e as localizações ordenadas. Os testes passaram 14.940 verificações de backends rápidos com checagem de limites em Julia 1.12.5 e 679 verificações direcionadas em Julia 1.10.10. No perfil isolado do colapso de 1.792 pontos, a busca pelo grau para onde deslocar a aresta apareceu em 3.188 de 7.153 amostras. Retirar a verificação inicial por palavras da vizinhança levou o colapso de 0,506 s para 0,608 s, com o mesmo grafo colapsado. [Amostras, hashes, perfis e testes](2026-11-30-rips-wide-cofacets-results.jsonl)
 
+## Vizinhanças compactas limitadas pelo tamanho dos graus em Rips
+
+A redução pode reutilizar as vizinhanças compactas do grafo colapsado acima de 2.048 vértices quando a matriz densa de graus cabe em 32 MiB e o grafo atende ao limiar de densidade. O limite corresponde ao tamanho anterior de uma matriz Float64 com 2.048 vértices. A escolha ocorre após o colapso adaptativo.
+
+Os tempos incluem colapso e persistência de H₀ a H₃ sobre F₂ a partir das mesmas matrizes Float32 carregadas. Cada comparação percorreu as seis ordens dos três processos no mesmo núcleo lógico. O menor lote entre os concorrentes durou 2,924 s. O tda em Rust usou colapso e remoção de vértices dominados, com a aproximação desativada. [Perseus](https://github.com/viditnanda/perseus) · [tda](https://pypi.org/project/tda/0.4.0/)
+
+| Entrada | Julia anterior | Julia com limite por bytes | Concorrente | IC 95% atual/anterior | IC 95% atual/concorrente |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| S³, 2.176 pontos | 1,164 s | 1,071 s | Perseus 6.1.0, 2,140 s | 0,877–0,934 | 0,494–0,504 |
+| Elipsoide, 2.560 pontos | 1,140 s | 1,122 s | Perseus 6.1.0, 2,150 s | 0,952–0,991 | 0,513–0,523 |
+| Elipsoide, 2.560 pontos | 1,127 s | 1,139 s | tda 0.4.0, 6,207 s | 0,960–1,012 | 0,166–0,186 |
+
+O Julia venceu os 18 blocos contra os concorrentes. Os extremos dos 4.550 intervalos do maior elipsoide coincidiram nos três pacotes. As revisões Julia preservaram os grafos ponderados e as localizações ordenadas. No ensaio com o tda, o intervalo da comparação entre as versões Julia incluiu 1.
+
+Com o grafo já montado, a redução no elipsoide de 2.560 pontos passou de 0,148 s para 0,113 s (IC da razão 0,762–0,867). Em S³, passou de 0,318 s para 0,224 s (IC 0,686–0,723). Nas rodadas com o Perseus, as alocações Julia por chamada em S³ passaram de 132,2 para 115,0 MB. No elipsoide, passaram de 111,4 para 119,0 MB.
+
+No elipsoide de 1.792 pontos, 172.455 de 326.676 deslocamentos pararam no primeiro grau testado. Carregar o vizinho que invalidou a testemunha anterior preservou o grafo, mas elevou a razão pareada do cálculo completo para 1,037 em 2.560 pontos (IC 1,008–1,095). Essa variante ficou registrada entre os experimentos. Os testes da mudança por bytes passaram 765 verificações em Julia 1.12.5 com checagem de limites e 765 em Julia 1.10.10. [Deslocamento de arestas](https://doi.org/10.4230/LIPIcs.SoCG.2022.44) · [Amostras, variantes, hashes e testes](2026-11-30-rips-cofacet-footprint-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -749,6 +767,7 @@ Os barcodes coincidiram exatamente, incluindo 3.661 intervalos no maior elipsoid
 | TDARipserer.jl | `6517367` | Reuso do mapa cúbico para ordenar os graus |
 | TDARipserer.jl | `32e81fb` | Registro direto de pivôs livres na redução cúbica de H₁ |
 | TDARipserer.jl | `27071fc` | Vizinhanças compactas em grafos Rips colapsados com até 2.048 vértices |
+| TDARipserer.jl | `e14e4c1` | Limite por bytes para graus densos em Rips colapsado |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
