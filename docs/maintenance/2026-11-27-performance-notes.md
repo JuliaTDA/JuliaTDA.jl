@@ -172,6 +172,21 @@ O Zigzag em `9296e8e` conserva os pivôs do prefixo de fronteiras até a primeir
 
 O Vineyard em `480947a` mantém uma árvore de cruzamentos candidatos, reaproveita o vetor de pivôs e interpola apenas os valores usados nos nós das trajetórias alteradas. O conjunto independente de 700 células confirmou em seis blocos a mesma fatoração, os mesmos pares, IDs e nós, os mesmos cruzamentos em ordem e as mesmas 1.468 somas de colunas. A versão com reuso e varredura completa levou 4,306 s. Na versão com árvore, o intervalo de 95% da razão pareada contra a base foi de 0,090 a 0,100. Um controle de 2.880 células com atualizações sem cruzamentos levou 129,1 ms na base e 129,9 ms na versão atual, com a razão pareada compatível com 1. O teste de integração passou 5.329 verificações de Alpha, Zigzag e Vineyard em Julia 1.12.5. [Amostras, testes e razões pareadas](2026-11-29-zigzag-vineyard-results.jsonl)
 
+## Betti bigraduado em bifiltrações maiores
+
+| Grau e entrada | Julia anterior | Julia desta rodada | multipers 2.6.1 + mpfree | Menor lote |
+|---|---:|---:|---:|---:|
+| H₀, 1.416 símplices, grade 25 × 21 | 1,642 s | **0,590 ms** | 2,418 ms | 400 ms |
+| H₀, 5.091 símplices, grade 40 × 28 | 9,371 ms | **6,870 ms** | 11,684 ms | 400 ms |
+| H₀, 38.175 símplices com 8.192 vértices, grade 28 × 24 | — | **73,88 ms** | 129,44 ms | 403 ms |
+| H₁, 1.092 símplices, grade 16 × 14 | 601,91 ms | **3,671 ms** | 1,277 ms | 400 ms |
+| H₁, anel com 1.544 símplices, grade 24 × 18 | 2,065 s | **8,929 ms** | 1,549 ms | 400 ms |
+| H₂, cascas octaédricas com 636 símplices, grade 16 × 12 | 273,48 ms | **1,566 ms** | 0,814 ms | 400 ms |
+
+O commit `74ec91b` calcula os mapas de Koszul de H₀ por componentes conexas. Nos graus superiores, mantém bases sobre F₂ ao avançar a escala e reaproveita o espaço de homologia quando o conjunto de cadeias ativas coincide com o da célula vizinha. Os mapas usam eliminação esparsa nas fronteiras, e duas linhas da grade bastam durante a varredura. O commit `8613a9b` reaproveita a construção tipada de incidências em H₀ para Betti bigraduado e para a função de Hilbert. A referência da linha de 5.091 símplices já inclui `74ec91b`.
+
+Cada medição fez seis blocos com ordem contrabalanceada, a partir da mesma bifiltração já construída. O mpfree calculou uma resolução mínima completa e o adaptador contou os geradores, relações e sizígias na mesma grade. Os três arrays inteiros coincidiram célula a célula em cada comparação. O mpfree segue à frente nos dois casos de H₁ e no exemplo de H₂ com classes. A suíte do pacote em Julia 1.10.10 e 1.12.5 passou 128 verificações em cada versão. Outras 680 verificações compararam o resultado exato com a versão densa e com a função de Hilbert. [Amostras e hashes](2026-11-29-bigraded-koszul-mpfree-results.jsonl) · [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -189,6 +204,7 @@ O Vineyard em `480947a` mantém uma árvore de cruzamentos candidatos, reaprovei
 | TDARipserer.jl | `9296e8e`, `480947a` | Pivôs e históricos reutilizados em Zigzag e árvore de cruzamentos em Vineyard |
 | TDARipserer.jl | `c69bcd7` | Cálculo do raio padrão de Alpha com cantos observados |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
+| JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
