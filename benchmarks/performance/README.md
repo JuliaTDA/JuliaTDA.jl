@@ -3,17 +3,28 @@
 See the [cross-framework audit](../../PERFORMANCE_ROADMAP.md#cross-framework-audit--26-november-2026)
 for the matched timings and remaining bottlenecks.
 
+On Linux with cgroup v2 and a systemd user session, launch benchmark recipes
+with `run-bounded.sh`. It verifies a 2 GiB hard limit for the entire process
+tree, disables swap for that tree, and requires 12 GiB of available RAM before
+starting. A per-user lock allows one run at a time. Each run can take up to ten
+minutes. For a recipe with several commands, pass `bash recipe.sh` to the
+launcher so fixture generation, the peer runners, and result verification
+share the same limit. Use `JULIATDA_BENCHMARK_MEMORY_GIB=3` or `4` for a
+fixture with a measured peak above 2 GiB. Reduce the fixture size if a process
+group reaches its limit.
+
 Use sibling checkouts of JuliaTDA and the dependency packages. From the workspace
 root, resolve them with JuliaTDA's local source setup.
 
 ```sh
-julia --project=JuliaTDA.jl JuliaTDA.jl/scripts/setup.jl --local
+B=JuliaTDA.jl/benchmarks/performance
+bench() { "$B/run-bounded.sh" "$@"; }
+bench julia --project=JuliaTDA.jl JuliaTDA.jl/scripts/setup.jl --local
 python3.11 -m venv /tmp/juliatda-bench-venv
 . /tmp/juliatda-bench-venv/bin/activate
 python -m pip install numpy==2.4.6 giotto-ph==0.2.4 cripser==0.0.38
-B=JuliaTDA.jl/benchmarks/performance
 OUT=/tmp/juliatda-bench
-python "$B/run.py" "$OUT" --sweep --record-peer-mismatches
+bench python "$B/run.py" "$OUT" --sweep --record-peer-mismatches
 ```
 
 The runner uses one fresh process per implementation and fixture. Linux GNU
@@ -60,7 +71,7 @@ graph construction.
 
 ```sh
 python -m pip install ripser==0.6.15 gudhi==3.13.0 perseus-tda==6.1.0
-python "$B/run.py" "$OUT/extended" --extended-peers --record-peer-mismatches
+bench python "$B/run.py" "$OUT/extended" --extended-peers --record-peer-mismatches
 ```
 
 To include upstream C++ Ripser, build the benchmark adapter against an exact
@@ -73,7 +84,7 @@ git -C "$RIPSER" checkout 01add51ff64aaf40889483260cc5c3b7d0f2a1e7
 git -C "$RIPSER" submodule update --init --recursive
 c++ -std=c++11 -O3 -DNDEBUG -DUSE_ROBINHOOD_HASHMAP -I "$RIPSER" \
     "$B/ripser_native.cpp" -o "$RIPSER/ripser-native"
-python "$B/run.py" "$OUT/native" --extended-peers \
+bench python "$B/run.py" "$OUT/native" --extended-peers \
     --ripser-cpp "$RIPSER/ripser-native" --record-peer-mismatches
 ```
 
@@ -88,7 +99,7 @@ This command builds the Python extension from the benchmarked revision.
 
 ```sh
 python -m pip install 'git+https://github.com/T-prog123/FlashCubical.git@eaff91f54a126eed48170cdf1d92fef20537bec9'
-python "$B/run.py" "$OUT/flash" --workload lena --workload volume \
+bench python "$B/run.py" "$OUT/flash" --workload lena --workload volume \
     --flash-cubical --method cubical-union-find --method flash-cubical
 ```
 
@@ -105,7 +116,7 @@ enclosing radius (the smallest row maximum). The Julia arms return simplex
 locations along with the endpoints.
 
 ```sh
-python "$B/run.py" "$OUT/rips-collapse" --extended-peers --threads 2 --repeats 7 \
+bench python "$B/run.py" "$OUT/rips-collapse" --extended-peers --threads 2 --repeats 7 \
     --workload klein --workload o3 --workload fractal \
     --method collapse --method backward-collapse --method iterated-collapse \
     --method parallel-iterated-collapse --method perseus
