@@ -257,6 +257,24 @@ O commit experimental isolado `1ec2485` combina deduplicação local de faces, o
 
 Na rodada de atribuição com processos novos e pacotes previamente compilados, o cálculo completo em Julia levou 2,064 s, e FlashCubical levou 671 ms com os mesmos barcodes. Em Julia, a importação ocupou 1,029 s, a leitura 26 ms e a primeira redução 564 ms, dos quais 3,3 ms foram JIT. A barreira de inferência reduziu o total a 1,854 s, mas o controle com `implicit=false` passou de 0,51 para 12,62 s na primeira chamada. O pré-aquecimento direcionado levou esse controle a 11,3 ms, com intervalo pareado de tempo total no Bonsai compatível com 1. A redução de carga do Qhull e o experimento de registros compactos de florestas também tiveram intervalos de tempo total compatíveis com 1. Os dados de inicialização e as variantes permanecem disponíveis para reproduzir a atribuição do custo. [Amostras de processos novos, testes e hashes](2026-11-29-cubical-cold-experiments-results.jsonl)
 
+## Bases compartilhadas e direção da varredura bigraduada
+
+| Entrada | Julia anterior | Julia desta rodada | multipers + mpfree |
+|---|---:|---:|---:|
+| H₁, anel independente de 15.178 símplices | 25,057 ms | 24,014 ms | 16,551 ms |
+| H₁, nuvem de 14.408 símplices | 17,301 ms | **16,722 ms** | 15,809 ms |
+| H₁, 640 arestas em ciclos disjuntos | 2,920 ms | **2,089 ms** | 1,579 ms |
+| H₁, controle sem pares da mesma grade | 2,853 ms | **1,818 ms** | 2,894 ms |
+| H₂, cascas com 636 símplices | 1,047 ms | **0,815 ms** | 1,087 ms |
+| H₁, anel independente com grade 12 × 128 | 16,218 ms | **9,942 ms** | 9,748 ms |
+| H₁, nuvem independente com grade 9 × 80 | 6,669 ms | **4,697 ms** | 6,765 ms |
+
+O commit `4ebbd52` compartilha as fronteiras à medida que a base cresce em cada linha da grade. Cada posição guarda a lista dos seus pivôs. A igualdade de dimensões entre espaços incluídos permite reconhecer mapas injetivos ou sobrejetivos e evita algumas eliminações. Em ciclos disjuntos, as alocações caíram de 4,31 para 3,15 MB. No controle sem pares da mesma grade, caíram de 3,66 para 2,24 MB.
+
+O commit `5927a47` usa a simetria de Koszul em F₂ para varrer o eixo mais longo quando o segundo eixo tem mais que o dobro das posições do primeiro. As duas últimas linhas usam `4ebbd52` como referência para isolar a orientação da varredura. Na grade 12 × 128, as alocações passaram de 19,86 para 12,58 MB e o tempo foi compatível com o mpfree. No anel de 15.178 símplices, o ganho Julia de latência foi inconclusivo e o mpfree segue à frente.
+
+Os seis blocos de cada braço duraram pelo menos 550 ms. As três tabelas coincidiram entre todas as revisões e o mpfree. As suítes passaram 135 verificações em Julia 1.10.10 e 1.12.5, além de 680 verificações contra a redução densa e a função de Hilbert. Os pilotos de colunas em tuplas de palavras e de reescritas memorizadas registraram o custo dessas alternativas. [Amostras, hashes e variantes](2026-11-29-bigraded-shared-sweep-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -280,6 +298,7 @@ Na rodada de atribuição com processos novos e pacotes previamente compilados, 
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
 | JuliaTDA.jl | `804a5b5` | Reuso de dependências de fronteiras entre níveis |
+| JuliaTDA.jl | `4ebbd52`, `5927a47` | Bases de Koszul compartilhadas e orientação de grades alongadas |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
