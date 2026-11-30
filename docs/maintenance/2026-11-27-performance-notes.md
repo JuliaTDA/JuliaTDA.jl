@@ -827,6 +827,24 @@ Julia e FlashCubical devolveram os mesmos extremos nas três imagens. Na maior, 
 
 Passaram 6.030 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 6.030 em Julia 1.10.10. As duas suítes fizeram checagem de limites. Outras 384 comparações conferiram cortes, limiares e empates. Passaram também 1.536 verificações no TDAPersistenceDiagrams em Julia 1.12.5. A configuração desse pacote pulou os doctests. Foram lidos diagramas serializados pela revisão anterior, e o TDARipserer atualizado foi testado com a revisão anterior do TDAPersistenceDiagrams. [Amostras, receitas e verificações](2026-11-30-cubical-packed-location-results.jsonl)
 
+## Localizações compactas nos intervalos cúbicos 3D
+
+Os intervalos obtidos pelo backend de ranks guardam as coordenadas das duas células em 64 bits. O código usa dez bits por coordenada na grade duplicada e reserva a posição zero para mortes infinitas. A representação se aplica a grades de até 512 vértices por eixo com graus Float32 ou Float64. O acesso às localizações reconstrói as células com os graus originais.
+
+| Piloto em volume uniforme de 216³ | Tempo por chamada | Alocações por chamada | Pico RSS do processo |
+|---|---:|---:|---:|
+| Julia anterior | 8,589 s | 1.764,5 MB | 2,06 GiB |
+| Julia com localizações compactas | 8,611–8,883 s | 1.587,4 MB | 1,82 GiB |
+| FlashCubical 0.1.0 | 11,134–11,173 s | — | 1,35 GiB |
+
+O piloto mediu H₀ a H₂ em Float64 no mesmo núcleo, sobre 10.077.696 vértices. A referência Julia foi medida uma vez em um grupo separado. A versão compacta e o FlashCubical foram medidos em dois blocos com ordem alternada. A amostragem permite registrar a redução de 177,1 MB nas alocações por chamada. A diferença de tempo entre as revisões Julia continua inconclusiva.
+
+As três implementações devolveram os mesmos extremos dos 3.689.584 intervalos. As revisões Julia também coincidiram na ordem e nas localizações. O maior pico do grupo foi de 2,40 GiB, com teto de 4 GiB, swap desativado e zero eventos de OOM. [Amostras do piloto, hashes e comandos](2026-11-30-cubical-volume-locations-pilot.jsonl)
+
+Passaram 189 verificações direcionadas em Julia 1.12.5 e as mesmas verificações em Julia 1.10.10, ambas com checagem de limites. Os testes rodaram em grupos separados com teto de 1 GiB e atingiram pico de 0,67 GiB. A série de volumes maiores ficou suspensa após o aviso de falta de RAM no computador.
+
+O lançador de benchmarks agora verifica um teto padrão de 2 GiB para a árvore inteira, exige 12 GiB de RAM disponível e limita a execução a um grupo por vez. O mesmo grupo abrange a geração dos dados e a comparação dos resultados quando a receita inteira passa pelo lançador. [Lançador e instruções](../../benchmarks/performance/README.md)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -875,7 +893,9 @@ Passaram 6.030 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 
 | TDARipserer.jl | `29dbc78` | Poda dual após a varredura primal em imagens 2D |
 | TDARipserer.jl | `be65cc8` | Vínculos duais compactos e ordenação radix para imagens 2D |
 | TDARipserer.jl | `2767625` | Codificação compacta das localizações cúbicas 2D |
+| TDARipserer.jl | `3ae8073` | Codificação compacta das localizações cúbicas 3D no backend de ranks |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
+| JuliaTDA.jl | `5595430` | Lançador de benchmarks com limite de RAM para a árvore inteira |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
 | JuliaTDA.jl | `804a5b5` | Reuso de dependências de fronteiras entre níveis |

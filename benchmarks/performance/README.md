@@ -1534,6 +1534,18 @@ intervals and diagrams from the previous release in a separate worker.
 The harness executes one group at a time with a 4 GiB memory limit and
 zero swap. [Fixtures, workers and raw samples](../../docs/maintenance/2026-11-30-cubical-packed-location-results.jsonl)
 
+#### Packed locations in 3D cubical diagrams
+
+Reuse the uniform Float64 volume at 216³ from the free-pivot comparison.
+Compute H₀ through H₂ on logical CPU 8 after two warmup calls per worker.
+Julia uses `ripserer(Cubical, volume; alg=:cubical_union_find, dim_max=2)`.
+FlashCubical 0.1.0 uses `flash_cubical.compute(volume)`.
+
+The pilot measured the previous Julia revision in a separate group and
+alternated the candidate and FlashCubical across two blocks. Verify the
+same sorted endpoints across all arms and the same ordered cell locations
+between Julia revisions. [Pilot code, fixture seed, and samples](../../docs/maintenance/2026-11-30-cubical-volume-locations-pilot.jsonl)
+
 #### Streaming cubical columns and reusing serial forest buffers
 
 Compare TDARipserer `910d662` and `66c8bd2` on Julia 1.12.5 with one
