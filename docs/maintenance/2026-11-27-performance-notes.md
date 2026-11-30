@@ -923,6 +923,19 @@ O comparador verifica cada amostra assim que lê seu arquivo e guarda os detalhe
 
 Foram seis blocos pareados, com ordem alternada, um processo por vez no núcleo lógico 8 do i9-13980HX, Python 3.12.3 e NumPy 2.4.6. Cada bloco fez duas validações completas, cronometradas com a leitura e a comparação dos arquivos. As oito amostras releram o mesmo TSV. As linhas tinham dimensão `i % 3`, nascimento `i / 8` e morte `(i + 33) / 8`, com morte infinita a cada 1.024 linhas. Os tempos por bloco foram 3,260, 3,407, 3,273, 3,483, 3,489 e 3,454 s na referência e 2,202, 2,208, 2,229, 2,227, 2,317 e 2,419 s na versão nova. Todos os grupos tiveram teto de 1 GiB e zero eventos de pressão no limite ou de OOM.
 
+## Circunsferas de dimensão fixa em Alpha 4D
+
+Para triângulos, tetraedros e 4-símplices em coordenadas 4D Float64, o commit `6868b22` calcula a circunsfera com uma matriz de Gram de tamanho fixo e deslocamentos a partir do primeiro vértice. O caminho genérico atende escalas extremas e pivôs pequenos. A montagem também evita repetir o cálculo das faces próprias de grau finito a partir da dimensão dois, mesmo quando ocorrem em várias células máximas.
+
+| Entrada, H₀–H₃ em F₂ | Símplices | Intervalos | Julia anterior | Julia otimizado | GUDHI 3.13.0 `safe` |
+|---|---:|---:|---:|---:|---:|
+| Uniforme 4D, 2.048 pontos | 352.655 | 30.540 | 1,172 s | **0,467 s** | 0,626 s |
+| Casca elipsoidal 4D, 3.072 pontos | 393.675 | 17.979 | 1,190 s | **0,595 s** | 0,714 s |
+
+Cada mediana inclui a construção e o cálculo da persistência a partir da nuvem já carregada. Cada implementação fez seis blocos depois do aquecimento, com pelo menos 3,401 s por bloco em um núcleo lógico. A ordem das três implementações foi invertida entre as duas entradas. Na nuvem uniforme, as alocações gerenciadas por chamada passaram de 1.719 para 67,6 MB. Na casca, passaram de 1.450 para 76,3 MB. O pico do grupo na casca foi de 536,9 MiB na revisão Julia anterior, 559,5 MiB na otimizada e 153,8 MiB no GUDHI. Os picos incluem importação e compilação inicial. As execuções foram isoladas em grupos de 1 GiB com swap desativado. [API de Alpha do GUDHI](https://gudhi.inria.fr/python/latest/delaunay_complex_ref.html#alpha-complex-reference-manual)
+
+Os 48.519 intervalos dos benchmarks e os 5.695 intervalos das duas nuvens de controle coincidiram com GUDHI `exact`, com diferença absoluta máxima de 3,34 × 10⁻¹⁶ na revisão otimizada. O corte de persistência foi 10⁻¹⁰ em unidades de diâmetro. Os controles incluem uma nuvem em coordenadas transladadas e outra com a quarta coordenada comprimida por 2⁻¹⁰. A suíte de Alpha passou 256 verificações em cada versão de Julia, 1.12.5 e 1.10.10, com checagem de limites. O pico incluindo as suítes foi de 682,1 MiB, sem nenhum evento de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-4d-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
