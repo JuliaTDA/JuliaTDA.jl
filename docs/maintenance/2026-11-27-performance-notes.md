@@ -936,6 +936,20 @@ Cada mediana inclui a construção e o cálculo da persistência a partir da nuv
 
 Os 48.519 intervalos dos benchmarks e os 5.695 intervalos das duas nuvens de controle coincidiram com GUDHI `exact`, com diferença absoluta máxima de 3,34 × 10⁻¹⁶ na revisão otimizada. O corte de persistência foi 10⁻¹⁰ em unidades de diâmetro. Os controles incluem uma nuvem em coordenadas transladadas e outra com a quarta coordenada comprimida por 2⁻¹⁰. A suíte de Alpha passou 256 verificações em cada versão de Julia, 1.12.5 e 1.10.10, com checagem de limites. O pico incluindo as suítes foi de 682,1 MiB, sem nenhum evento de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-4d-results.jsonl)
 
+## Graus de Alpha por faces imediatas até 6D
+
+Em 4D, 5D e 6D com coordenadas Float64, o commit `956eaa9` faz a montagem pelas faces imediatas de cada símplice e resolve as circunsferas com matrizes de tamanho fixo. Cada face guarda o menor grau das cofaces que já foram finalizadas e usa o bit de sinal para registrar se um vértice oposto bloqueia sua circunsfera. A ordem descendente permite finalizar cada grau e propagar o valor no mesmo percurso. Quando um raio não é finito, a implementação descarta os graus parciais e retoma a montagem geral. [Construção de complexos Alpha no GUDHI](https://gudhi.inria.fr/doc/latest/group__alpha__complex.html)
+
+| Entrada | Símplices | Intervalos | Julia `6868b22` | Julia otimizado | GUDHI 3.13.0 `safe` |
+|---|---:|---:|---:|---:|---:|
+| Uniforme 5D, 640 pontos, H₀–H₄ | 654.465 | 22.169 | 2,469 s | **0,946 s** | 1,609 s |
+| Casca elipsoidal 6D, 208 pontos, H₀–H₅ | 646.755 | 13.594 | 2,631 s | **1,110 s** | 1,803 s |
+| Controle uniforme 4D, 2.048 pontos, H₀–H₃ | 352.655 | 30.540 | 0,455 s | **0,428 s** | — |
+
+Os tempos incluem construção e persistência em F₂ a partir dos pontos já carregados. Cada braço fez seis blocos após o aquecimento em um núcleo lógico, com pelo menos 3,401 s cronometrados por bloco. O GUDHI obteve medianas de 2,351 s e 1,609 s em duas séries completas na nuvem 5D. A tabela usa a série mais rápida. As alocações gerenciadas passaram de 3.292,9 para 122,0 MB por chamada em 5D e de 4.023,9 para 117,0 MB em 6D. O maior pico Julia do benchmark foi de 638,2 MiB no controle 4D, ante 542,4 MiB na revisão anterior, incluindo importação e compilação inicial.
+
+Os 66.303 intervalos das três entradas coincidiram com GUDHI `exact`, com desvio máximo de 6,67 × 10⁻¹⁶ nos extremos da revisão otimizada e corte de persistência de 10⁻¹⁰ no diâmetro. Fixando o mesmo cálculo de circunsferas, a nova montagem preservou bit a bit os graus de todos os símplices e os intervalos ordenados com suas localizações. A suíte de Alpha passou 265 verificações em cada versão de Julia, 1.12.5 e 1.10.10, com checagem de limites. As execuções rodaram uma por vez, com teto de 1 GiB por grupo e swap desativado. Incluindo as suítes, o maior pico foi de 679,0 MiB, sem eventos de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-descending-faces-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
