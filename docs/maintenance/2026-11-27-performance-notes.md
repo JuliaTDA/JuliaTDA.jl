@@ -638,6 +638,22 @@ As florestas podem armazenar os contatos durante a contagem de graus e usá-los 
 
 A segunda tabela compara os dois commits Julia na mesma máquina, com seis blocos por volume e lotes de ao menos 1,739 s. Em 288³, as alocações gerenciadas por chamada passaram de 1.706,1 para 1.745,8 MB. Em 320³, passaram de 2.390,2 para 2.464,7 MB. A redução completa e suas localizações coincidiram entre revisões. O perfil anterior de 288³ teve 6.021 de 15.418 amostras nas florestas e 3.962 na preparação dos ranks. A suíte direcionada de cúbica passou 2.179 verificações em Julia 1.10.10 e 1.12.5. Os testes do buffer passaram seis verificações em cada versão. A rodada em 1.12.5 ativou a checagem de limites. [Amostras, sementes, assinaturas, testes e perfil](2026-11-30-cubical-wide-redirects-results.jsonl)
 
+## Redução cúbica esparsa em volumes de até 392³
+
+| Volume Float64 | Julia anterior | Julia atual | FlashCubical 0.1.0 | IC 95% Julia atual/anterior | IC 95% Julia atual/FlashCubical |
+|---|---:|---:|---:|---:|---:|
+| 320³ | 3,395 s | 3,313 s | — | 0,964–0,989 | — |
+| 336³ | 9,647 s | **3,802 s** | 4,335 s | 0,391–0,408 | 0,720–0,900 |
+| 392³ | 14,653 s | **5,628 s** | 7,373 s | 0,377–0,391 | 0,686–0,770 |
+
+A montagem de H₁ agora identifica as colunas antes de ordenar os quadrados, mesmo quando o limite teórico de linhas excede a capacidade do mapa de ranks. Um redirecionamento reaproveita dois bits do vínculo do quadrado e pode guardar um identificador temporário de 28 bits. Os graus ocupam 26 bits. Se a redução precisa de uma ordenação completa e os ranks resultantes ultrapassam o campo de 26 bits, o redutor separa os vínculos das arestas e dos quadrados, preservando os identificadores já escritos nos vértices e nas células de dimensão 3.
+
+Em 392³, com 60.236.288 vértices, o caminho esparso reteve 485.362 das 120.011.585 linhas de quadrados possíveis, a partir de 472.791 colunas. No perfil da revisão anterior, a ordenação geral e a projeção completa responderam por 19.853 e 29.803 das 80.273 amostras, respectivamente. As alocações gerenciadas por chamada em 392³ passaram de 4.665,5 para 4.275,7 MB. Os picos residentes medianos dos processos, incluindo aquecimento, foram 7,49 GiB na revisão anterior, 7,49 GiB na atual e 6,22 GiB no FlashCubical.
+
+Cada comparação usou seis blocos em um núcleo lógico de desempenho, com dados já carregados e processos aquecidos. Os tempos incluem a persistência de H₀ a H₂ sobre F₂. O menor bloco durou 3,181 s. Em 320³, o caminho com ranks compactados já existia e o volume serve de controle. A razão mediana pareada entre as revisões foi 0,985. Julia venceu 12 dos 12 blocos contra a revisão anterior e 12 dos 12 contra o FlashCubical em 336³ e 392³. [Algoritmo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+Os extremos coincidiram com o FlashCubical nas duas escalas maiores. As revisões Julia também produziram a mesma ordem e as mesmas localizações. Cinco controles em 336³, com limites de filtração e cortes de persistência diferentes, coincidiram com o oráculo do FlashCubical. Quatro controles em volumes de 65 × 67 × 69 forçaram a separação dos vínculos e reproduziram as assinaturas da revisão anterior, tanto para dados suaves quanto para ruído. A suíte direcionada passou 2.187 verificações em Julia 1.10.10 e 1.12.5, com checagem de limites nesta última. [Amostras, sementes, assinaturas, testes e perfil](2026-11-30-cubical-large-projection-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -676,6 +692,7 @@ A segunda tabela compara os dois commits Julia na mesma máquina, com seis bloco
 | TDARipserer.jl | `d5871f1` | Redução binária de H₁ em Alpha com índices de linha ordenados |
 | TDARipserer.jl | `4a3d701` | Ordenação de triângulos por prefixos e decodificação larga de tetraedros |
 | TDARipserer.jl | `ea5393d`, `a89fa18` | Redirecionamentos compactos mais largos e reuso dos contatos das florestas |
+| TDARipserer.jl | `d74db16` | Redução cúbica esparsa acima do limite dos ranks compactados |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
