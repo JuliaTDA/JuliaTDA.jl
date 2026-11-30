@@ -894,6 +894,22 @@ Passaram 249 verificações de Alpha em cada versão, Julia 1.12.5 e 1.10.10, co
 
 O cgroup encerrou uma tentativa inicial com Julia e GUDHI residentes juntos ao atingir o teto de 1 GiB. Todas as medições da tabela e os controles finais foram feitos com um processo de cálculo por grupo, com teto de 1 GiB e swap desativado. O maior pico entre os grupos de benchmark foi de 0,67 GiB. Incluindo os testes, foi de 0,71 GiB. Os grupos das medições finais tiveram zero eventos de OOM. [Dados brutos, limites, testes e hashes](2026-11-30-alpha-rectilinear-results.jsonl)
 
+## Alocações e coleta de lixo na redução de Alpha
+
+Na grade decimal de 50.184 pontos, o perfil por etapas atribuiu 46,53 MB à preparação das incidências de H₁ e 41,17 MB à redução. Copiar os triângulos que seguem para H₂ alocou 11,03 MB. O reuso dos índices eliminou quase toda essa cópia e levou as alocações da etapa dual de 28,63 para 18,49 MB no perfil.
+
+| Experimento ponta a ponta, 700M | Grade, atual → variante | Grade, alocações da variante | Nuvem uniforme, atual → variante | Nuvem, alocações da variante |
+|---|---:|---:|---:|---:|
+| Reuso dos índices e buffers de H₁ em H₂ | 0,420 → 0,441 s | 200,83 MB | 1,023 → 1,057 s | 215,52 MB |
+| Arestas reaproveitadas em H₀ e triângulos compactados para H₂ | 0,441 → 0,513 s | 186,94 MB | 1,018 → 1,048 s | 201,27 MB |
+| Vetores de tamanho exato para arestas e triângulos de H₂ | 0,424 → 0,475 s | 205,79 MB | 1,035 → 1,041 s | 219,98 MB |
+
+A referência alocou 226,49 MB na grade e 241,05 MB na nuvem. Na grade, a coleta de lixo da terceira variante levou 247 ms por chamada ante 187 ms na referência. Cada comparação usa a mediana de seis blocos por implementação a partir dos pontos já carregados, com grupos separados e corte de persistência de 10⁻¹⁰ no diâmetro. As variantes ficaram arquivadas com seus patches. Os graus, a adjacência, os intervalos e suas localizações coincidiram em todos os casos.
+
+Na nuvem independente de 40.960 pontos, Julia com Qhull levou 1,023 s e GUDHI 3.13.0 `safe` levou 2,085 s. Os 225.028 intervalos até H₂ em F₂ coincidiram com diferença máxima de 6,02 × 10⁻¹² nos extremos.
+
+Com a mesma revisão Julia e `--heap-size-hint=800M`, a grade levou 0,387 s e a nuvem 1,002 s. As referências a 700M da série de tamanho exato mediram 0,424 e 1,035 s. Na grade, a coleta passou de 187 para 146 ms por chamada. O menor bloco do estudo durou 4,50 s. Os benchmarks atingiram no máximo 0,67 GiB por grupo, e o pico incluindo as validações foi de 0,69 GiB. Cada grupo teve teto de 1 GiB, swap desativado e zero eventos de OOM. [Dados brutos, perfis e patches](2026-11-30-alpha-reduction-reuse-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |

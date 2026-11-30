@@ -1709,6 +1709,22 @@ comparison and `480M` for the lower-memory series and the dyadic control.
 The control checks all simplex grades, adjacency, and ordered intervals with
 their locations between Julia revisions. [Fixture generation and raw samples](../../docs/maintenance/2026-11-30-alpha-rectilinear-results.jsonl)
 
+### Allocation and garbage collection in Alpha H₀–H₂
+
+Reuse the 50,184-point decimal grid and generate a uniform 40,960-point
+cloud with NumPy `default_rng(62460081)` in the unit cube. Use `:cartesian`
+for the grid and `:qhull` for the cloud. Time construction and H₀ through H₂
+in F₂, with the same `1e-10` persistence cutoff on the diameter scale.
+
+Use one computation worker per 1 GiB group and pin it to CPU 8. The layout
+experiments use `--heap-size-hint=700M`. Run six blocks per arm in separate
+workers and record the time spent in garbage collection along with managed
+bytes and the group peak. Compare against the same baseline with
+`--heap-size-hint=800M` to measure the collection threshold separately.
+Run GUDHI `safe` on the uniform cloud, converting radii to diameters. Check
+Julia's ordered intervals, locations, grades, and adjacency exactly.
+[Recipes, experimental patches, and raw samples](../../docs/maintenance/2026-11-30-alpha-reduction-reuse-results.jsonl)
+
 ## Unrestricted ToMATo clustering
 
 Use GUDHI 3.13.0 and ToMATo `0667953` with the same in-memory undirected
