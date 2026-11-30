@@ -592,6 +592,27 @@ No perfil isolado de 114.688 pontos, a montagem do índice de incidência passou
 
 Num piloto da ordenação isolada, uma variante por prefixos produziu a mesma ordem e passou de 156,1 para 44,6 ms por chamada, com alocações de 24,7 e 37,0 MB, respectivamente. Os lotes desse piloto duraram pelo menos 213 ms. [Amostras, sementes, assinaturas, perfis e testes](2026-11-30-alpha-ranked-h1-results.jsonl)
 
+## Ordenação dos triângulos e decodificação de tetraedros em Alpha 3D
+
+| Entrada | Índice Julia | Julia anterior | Julia atual | GUDHI 3.13.0 `safe` | IC 95% Julia atual/anterior | IC 95% Julia atual/GUDHI |
+|---|---|---:|---:|---:|---:|---:|
+| Uniforme, 114.688 pontos | `Int64` | 4,021 s | **3,868 s** | 8,006 s | 0,950–0,975 | 0,465–0,501 |
+| Uniforme, 143.360 pontos | `Int128` | 6,362 s | **5,715 s** | 10,596 s | 0,846–0,910 | 0,493–0,549 |
+| Grade anisotrópica, 147.456 pontos | `Int128` | 2,220 s | **1,977 s** | 8,832 s | 0,834–0,940 | 0,209–0,252 |
+| Nuvem ondulada, 196.608 pontos | `Int128` | 7,142 s | **6,707 s** | 12,573 s | 0,899–0,952 | 0,522–0,561 |
+
+Para ordenar as linhas de H₁, a implementação combina um prefixo monotônico do grau com a posição do triângulo em uma chave de 64 bits. Dentro de cada grupo de prefixos iguais, a ordenação compara os graus completos e mantém o desempate pelo identificador do simplex. Para decodificar tetraedros de índice largo, duas raízes quadradas aproximam o maior vértice e as comparações binomiais em `Int128` corrigem a estimativa. Os testes usam `BigInt` como referência junto aos limites.
+
+No perfil de 143.360 pontos, só a mudança de ordenação levou a preparação da incidência de H₁ de 0,933 para 0,640 s. Só a decodificação por raízes levou a incidência dual de H₂ de 0,665 para 0,418 s. As quatro variantes produziram as mesmas incidências no perfil. Na comparação de ponta a ponta da mesma nuvem, as alocações gerenciadas passaram de 1.333,4 para 1.348,8 MB por chamada.
+
+Os tempos incluem a construção de Alpha e a persistência até H₂ em F₂, com os processos aquecidos e os pontos carregados. A grade Julia usa `triangulation=:cartesian`. Cada conjunto percorreu as seis ordens dos três processos no mesmo núcleo lógico de desempenho, com ao menos 1,729 s cronometrados por bloco. Julia venceu 24 blocos contra a revisão anterior e 24 contra o GUDHI, de 24 em cada comparação. As revisões Julia produziram os mesmos graus, adjacências, extremos ordenados e localizações.
+
+Em 196.608 pontos, o GUDHI `safe` omitiu um intervalo de H₂ com duração de 4,65 × 10<sup>-16</sup> em Julia. Uma execução de conferência com GUDHI `exact` recuperou esse intervalo com duração de 4,68 × 10<sup>-16</sup>. Nessa conferência, a maior diferença absoluta entre extremos Julia e GUDHI foi de 1,46 × 10<sup>-16</sup>. O benchmark com GUDHI `safe` aplicou aos três processos o mesmo corte de persistência de 10<sup>-13</sup>. As demais entradas usaram corte zero. [Precisão dos graus no GUDHI](https://gudhi.inria.fr/python/latest/delaunay_complex_user.html#remarks-about-the-alphacomplex-and-the-delaunaycechcomplex)
+
+As suítes de Alpha e símplices passaram 1.521 verificações em Julia 1.12.5 e 1.10.10. A primeira execução ativou a checagem de limites. Um piloto isolado reutilizando o vetor de chaves reduziu as alocações da ordenação de 46,3 para 30,9 MB na nuvem uniforme de 143.360 pontos. Nesse piloto, as medianas foram 59,7 e 60,9 ms, com lotes de pelo menos 347 ms. [Amostras, versões, assinaturas e código de reprodução](2026-11-30-alpha-wide-ranks-results.jsonl)
+
+Em um piloto separado com 114.688 pontos, DioDe 1.2.2 e Dionysus 2.2.3 levaram 7,15 s de mediana em três chamadas. A construção de Alpha levou 4,74 s e a redução com `clearing` levou 2,41 s. Os extremos coincidiram exatamente após arredondar os raios quadrados do Julia para `Float32` e suprimir os intervalos de duração zero dessa representação. [DioDe](https://github.com/mrzv/diode) · [API do Dionysus](https://mrzv.org/software/dionysus2/API.html)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -628,6 +649,7 @@ Num piloto da ordenação isolada, uma variante por prefixos produziu a mesma or
 | TDARipserer.jl | `5b4452d` | Colapso compacto em grafos esparsos maiores e montagem de triângulos com vizinhos reutilizados |
 | TDARipserer.jl | `7f252dd` | Índices nativos de tetraedros na redução dual terminal de Alpha 3D |
 | TDARipserer.jl | `d5871f1` | Redução binária de H₁ em Alpha com índices de linha ordenados |
+| TDARipserer.jl | `4a3d701` | Ordenação de triângulos por prefixos e decodificação larga de tetraedros |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
