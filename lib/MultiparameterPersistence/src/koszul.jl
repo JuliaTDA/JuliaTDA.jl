@@ -273,6 +273,7 @@ function _sparse_betti(F, scales, levels, dim)
     previous, current = fill(empty, ns), Vector{_KoszulSpace}(undef, ns)
     beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
     previous_counts = zeros(Int, ns)
+    redundant = falses(length(up))
     boundaries = _KoszulBasis(nothing, width)
     images = _KoszulBasis(nothing, length(lower))
     preimages = _KoszulBasis(nothing, length(lower))
@@ -295,7 +296,10 @@ function _sparse_betti(F, scales, levels, dim)
             end
             while h <= length(up) && higher_grades[h][1] <= scale
                 if higher_grades[h][2] <= level
-                    _insert_koszul_column!(boundaries, copy(up[h]))
+                    # Earlier columns still span a dependency at every later level.
+                    if !redundant[h]
+                        redundant[h] = !_insert_koszul_column!(boundaries, copy(up[h]))
+                    end
                     active += 1
                 end
                 h += 1
