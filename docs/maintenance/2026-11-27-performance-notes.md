@@ -396,6 +396,20 @@ A ordenação dos vértices usa passadas radix estáveis nos bits do grau e cons
 
 Nas ondas de eixos mistos, Julia terminou antes do FlashCubical nos seis blocos, com razão pareada de 0,976 e intervalo de 95% entre 0,955 e 0,988. Os lotes principais da tabela duraram pelo menos 1,06 s por implementação. Os extremos dos intervalos coincidiram com o FlashCubical, e a ordem e as localizações coincidiram entre as revisões Julia. Os cinco testes ponta a ponta com limiares, cortes de persistência e dimensões diferentes também coincidiram. As suítes direcionadas passaram 5.996 verificações em Julia 1.12.5 e 5.998 em Julia 1.10.10. [Amostras, sementes, assinaturas e ablações](2026-11-30-cubical-reachable-rows-results.jsonl)
 
+## Cofacetas indexadas e redução dual em Alpha 3D
+
+| Entrada, H₀–H₂ em um núcleo | Intervalos | Julia anterior (`548473a`) | Julia otimizado (`90c1ff0`) | GUDHI 3.13.0 |
+|---|---:|---:|---:|---:|
+| Grade anisotrópica de 49.210 pontos | 188.888 | 3,817 s | 2,990 s | **2,766 s** |
+| Grade independente de 59.532 pontos | 229.028 | 5,370 s | 4,286 s | **3,522 s** |
+| Nuvem uniforme independente de 53.248 pontos | 295.296 | 3,064 s | **2,396 s** | 3,601 s |
+
+O commit `90c1ff0` indexa os triângulos incidentes em cada aresta para a redução de H₁. Para H₂ terminal em F₂, percorre as incidências entre triângulos e tetraedros e encontra os mesmos pivôs por união de componentes no grafo dual. O caminho geral continua atendendo pedidos de representantes em H₂, dimensões superiores e outros campos. Na nuvem uniforme, as alocações gerenciadas por chamada passaram de 327,94 para 375,22 MB.
+
+As medianas incluem triangulação e redução, com os processos aquecidos e os pontos já carregados. O menor bloco da tabela durou 2,246 s. Julia ficou à frente do GUDHI nos seis blocos da nuvem uniforme, com intervalo de 95% de 0,647 a 0,671 para a razão dos tempos. O GUDHI `safe` liderou nas duas grades. As revisões Julia coincidiram na conectividade ordenada do Qhull, nos graus, na estrutura da adjacência e nos intervalos com seus símplices de nascimento e morte. Os extremos do GUDHI, convertidos de raio para diâmetro, coincidiram nas grades e diferiram até 2,96 × 10⁻¹² na nuvem. Os seis controles com cortes, limiares, representantes e campos coincidiram entre revisões. A suíte de Alpha passou 175 verificações em cada versão, Julia 1.10.10 e 1.12.5.
+
+No perfil da grade anisotrópica otimizada, a triangulação ainda consumiu 2,364 s. A indexação e a redução de H₁ somaram 0,542 s e a redução de H₂ levou 0,137 s. Em experimentos separados com a mesma revisão Julia nos dois braços, a recompilação local do Qhull reduziu a mediana de 2,505 para 2,262 s na grade de 32.768 pontos. A compilação guiada por perfil reduziu a mediana de 3,756 para 3,589 s na grade de 49.210. As duas compilações ficaram como experimentos. [Amostras, sementes, assinaturas, testes e perfis](2026-11-30-alpha-indexed-dual-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -420,6 +434,7 @@ Nas ondas de eixos mistos, Julia terminou antes do FlashCubical nos seis blocos,
 | TDARipserer.jl | `e807e07`, `c0b1382` | Chaves compactas de pivô em Rips e montagem direta de colunas em Alpha |
 | TDARipserer.jl | `dab3872` | Reserva de espaço para caudas na redução cúbica 3D por ranks |
 | TDARipserer.jl | `548473a` | Resolução de faces alcançáveis e ordenação estável dos prefixos dos graus |
+| TDARipserer.jl | `90c1ff0` | Índice de cofacetas para H₁ e redução no grafo dual para H₂ terminal em Alpha 3D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
