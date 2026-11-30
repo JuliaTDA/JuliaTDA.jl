@@ -87,6 +87,37 @@ end
     @test Tuple(grid.values for grid in tall) == Tuple(permutedims(grid.values) for grid in wide)
 end
 
+@testset "Pending coface pivots use the current parity" begin
+    MP = MultiparameterPersistence
+    down = [BitSet() for _ in 1:6]
+    grades = [(0.0, 0.0) for _ in 1:6]
+    up = BitSet[BitSet((1, 4, 6)), BitSet((2, 4, 5)), BitSet((3, 4)),
+                BitSet((2, 5, 6)), BitSet((5, 6)), BitSet((4, 5))]
+    higher = [(0.0, 0.0) for _ in 1:3]
+    append!(higher, [(1.0, 1.0), (1.0, 1.0), (2.0, 1.0)])
+
+    downs, ups, cell_grades, coface_grades =
+        MP._cancel_koszul_cofaces(down, up, grades, higher, 0:2, 0:1)
+    @test length(downs) == length(cell_grades) == 3
+    @test ups == [BitSet((1,)), BitSet((1, 2)), BitSet((2,))]
+    @test coface_grades == higher[4:end]
+end
+
+@testset "Projected cofaces keep incomparable grades" begin
+    MP = MultiparameterPersistence
+    down = [BitSet() for _ in 1:70]
+    grades = fill((0.0, 0.0), 70)
+    grades[70] = (1.0, 0.0)
+    up = BitSet[BitSet((1, 70)), BitSet((1, 2)), BitSet((2, 70)),
+                BitSet((1, 2)), BitSet((2, 70))]
+    higher = [(1.0, 0.0), (1.0, 3.0), (2.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
+    downs, ups, cell_grades, coface_grades =
+        MP._cancel_koszul_cofaces(down, up, grades, higher, 0:3, 0:3)
+    @test length(downs) == length(cell_grades) == 69
+    @test ups == [BitSet((1, 2)), BitSet((1, 2))]
+    @test coface_grades == [(1.0, 3.0), (2.0, 1.0)]
+end
+
 @testset "Sweeps agree with pointwise finite-grid invariants" begin
     MP = MultiparameterPersistence
     f = Bifiltration(

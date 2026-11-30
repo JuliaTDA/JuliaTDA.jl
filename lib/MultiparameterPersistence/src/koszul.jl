@@ -214,54 +214,99 @@ function _koszul_grid_grade(grade, scales, levels)
             searchsortedfirst(levels, grade[2]; lt=(<)))
 end
 
-function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
-    cell_slots = [_koszul_grid_grade(g, scales, levels) for g in grades]
-    higher_slots = [_koszul_grid_grade(g, scales, levels) for g in higher_grades]
-    removed = zeros(Int, length(down))
-    relations = BitSet[]
-    retained = Vector{Union{Nothing,BitSet}}(nothing, length(up))
-    # A retained column has only lower-grade rows. Future cancellations
-    # are processed in grade order and leave the retained columns valid.
-    for h in sortperm(higher_slots)
-        hg = higher_slots[h]
-        hg[1] <= length(scales) && hg[2] <= length(levels) || continue
-        column = copy(up[h])
-        while true
-            first_relation = typemax(Int)
-            for row in column
-                id = removed[row]
-                if id != 0
-                    first_relation = min(first_relation, id)
-                end
-            end
-            first_relation == typemax(Int) && break
-            # Each relation was reduced against the previous ones.
-            symdiff!(column, relations[first_relation])
-        end
-        pivot = 0
-        for row in column
-            if cell_slots[row] == hg
-                pivot = row
-            end
-        end
-        if iszero(pivot)
-            if !isempty(column)
-                retained[h] = column
-            end
+@inline function _toggle_koszul_row!(marks, touched, pending, removed, row)
+    @inbounds begin
+        state = marks[row]
+        if iszero(state)
+            push!(touched, row)
+            marks[row] = 0x01
+            relation = removed[row]
+            iszero(relation) || push!(pending, relation)
         else
-            push!(relations, column)
-            removed[pivot] = length(relations)
+            marks[row] = 0x03 - state
         end
     end
+    return nothing
+end
+
+function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
+    isempty(up) && return down, up, grades, higher_grades
+    cell_slots = [_koszul_grid_grade(g, scales, levels) for g in grades]
+    higher_slots = [_koszul_grid_grade(g, scales, levels) for g in higher_grades]
+    # The first cancellation must come from an original boundary.
+    has_pair = any(eachindex(up)) do h
+        hg = higher_slots[h]
+        hg[1] <= length(scales) && hg[2] <= length(levels) &&
+            any(row -> cell_slots[row] == hg, up[h])
+    end
+    has_pair || return down, up, grades, higher_grades
+
+    removed = zeros(Int, length(down))
+    relations = Vector{Int}[]
+    pivots = Int[]
+    retained = Vector{Union{Nothing,Vector{Int}}}(nothing, length(up))
+    marks = zeros(UInt8, length(down))
+    touched, pending, members = Int[], Int[], Int[]
+    order = sortperm(higher_slots)
+    for h in order
+        hg = higher_slots[h]
+        hg[1] <= length(scales) && hg[2] <= length(levels) || continue
+        for row in up[h]
+            _toggle_koszul_row!(marks, touched, pending, removed, row)
+        end
+        # A relation was reduced against all earlier pivots. Visiting
+        # pending pivots in order therefore needs one entry per touched row.
+        while !isempty(pending)
+            id, position = findmin(pending)
+            pending[position] = last(pending)
+            pop!(pending)
+            if marks[pivots[id]] == 0x01
+                for row in relations[id]
+                    _toggle_koszul_row!(marks, touched, pending, removed, row)
+                end
+            end
+        end
+        pivot = 0
+        for row in touched
+            if marks[row] == 0x01
+                push!(members, row)
+                if cell_slots[row] == hg
+                    pivot = max(pivot, row)
+                end
+            end
+            marks[row] = 0x00
+        end
+        if iszero(pivot)
+            isempty(members) || (retained[h] = copy(members))
+        else
+            push!(relations, copy(members))
+            push!(pivots, pivot)
+            removed[pivot] = length(relations)
+        end
+        empty!(touched)
+        empty!(members)
+    end
     keep = findall(iszero, removed)
-    cofaces = findall(!isnothing, retained)
-    isempty(relations) && return down, up, grades, higher_grades
     mapping = zeros(Int, length(down))
     for (i, row) in enumerate(keep)
         mapping[row] = i
     end
-    return down[keep], [BitSet(mapping[row] for row in retained[h]::BitSet) for h in cofaces],
-        grades[keep], higher_grades[cofaces]
+    projected = Vector{Union{Nothing,BitSet}}(nothing, length(up))
+    minimum_level = Dict{BitSet,Int}()
+    # A repeated support can be dropped once an identical boundary is
+    # available at an earlier scale and at or below its level.
+    for h in order
+        support = retained[h]
+        isnothing(support) && continue
+        boundary = BitSet(mapping[row] for row in support)
+        level = higher_slots[h][2]
+        if level < get(minimum_level, boundary, typemax(Int))
+            minimum_level[boundary] = level
+            projected[h] = boundary
+        end
+    end
+    cofaces = findall(!isnothing, projected)
+    return down[keep], BitSet[projected[h] for h in cofaces], grades[keep], higher_grades[cofaces]
 end
 
 function _koszul_supports(F, rows, columns, ::Val{N}) where {N}
