@@ -539,6 +539,24 @@ No toro de 5.632 pontos, 60.523 das 61.723 operações inversas amostradas tinha
 
 Os barcodes coincidiram em todos os blocos, incluindo os 8.589 intervalos do toro de 6.656 pontos. As revisões Julia também preservaram a ordem e as localizações, inclusive no toro de 4.096 pontos com as distâncias originais em `Float64`. As suítes direcionadas passaram 4.042 verificações em Julia 1.12.5 com verificação de limites e 3.914 em Julia 1.10.10. [Amostras, perfis, sementes e testes](2026-11-30-redzed-singleton-supports-results.jsonl)
 
+## Vietoris–Rips esparso até H₂ em 16.384 vértices
+
+| Entrada | Fluxo | Julia anterior | Julia otimizado | `tda` Rust 0.4.0 | Blocos a favor de Julia | IC 95% Julia/Rust |
+|---|---|---:|---:|---:|---:|---:|
+| Esfera, 6.144 pontos | Colapso | 149,1 ms | **147,1 ms** | 194,0 ms | 6/6 | 0,728–0,782 |
+| Esfera, 12.288 pontos | Colapso | 3,292 s | **0,458 s** | 0,819 s | 6/6 | 0,521–0,607 |
+| Elipsoide, 16.384 pontos | Colapso | 5,261 s | **0,730 s** | 1,397 s | 6/6 | 0,517–0,554 |
+| Esfera, 12.288 pontos | Direto | 3,593 s | 2,339 s | 2,446 s | 3/6 | 0,849–1,017 |
+| Elipsoide, 16.384 pontos | Direto | 4,322 s | **2,973 s** | 3,092 s | 5/6 | 0,803–0,987 |
+
+Os dois backends receberam as mesmas matrizes CSC já carregadas, com graus inteiros obtidos ao arredondar 65.536 vezes a distância euclidiana. A comparação de colapso inclui o pré-processamento dos dois backends. Rust usou `peel` e `collapse="auto"` nessa configuração. O fluxo direto desativou as duas opções. Cada comparação percorreu as seis ordens em processos aquecidos no mesmo núcleo, com lotes de pelo menos 1,611 s. [API e opções do pacote Rust](https://pypi.org/project/tda/0.4.0/)
+
+Com `5b4452d`, o colapso automático passa a usar as vizinhanças compactadas entre 8.193 e 16.384 vértices quando o grafo tem pelo menos 16 arestas por vértice, após verificar os componentes menores. As duas matrizes de palavras ocupam até 64 MiB nessa faixa. Em grafos com grau médio abaixo de 256, um resumo das palavras ocupadas permite testar a cobertura usando apenas as palavras compartilhadas. A ordenação por chaves escalares mantém o desempate dos símplices. No elipsoide, as alocações Julia por chamada com colapso passaram de 200,4 para 222,8 MB.
+
+Na montagem direta, os vizinhos comuns da aresta-pai já visitados podem testemunhar pares aparentes. Basta conferir o grau e a ligação com o vértice que completa o triângulo. Assim a montagem calcula o índice combinatório apenas para os triângulos que seguem para redução. No elipsoide, as alocações Julia no caminho direto passaram de 804,2 para 450,3 MB.
+
+Os extremos coincidiram entre Julia e Rust, e as revisões Julia preservaram também a ordem, as localizações e os grafos colapsados com os mesmos pesos. O Dory 1.1.137 retornou os mesmos extremos nos três pilotos, que levaram 2,264 s, 6,344 s e 8,896 s. O Dory recebeu CSV ordenado e escreveu os diagramas em arquivos. A suíte completa de backends rápidos passou 11.070 verificações em Julia 1.12.5. Os testes direcionados de Rips, colapso e pares aparentes passaram 815 em Julia 1.10.10. [Amostras, hashes e testes](2026-11-30-sparse-rips-h2-peers-results.jsonl) · [Dory](https://github.com/nihcompmed/Dory)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -572,6 +590,7 @@ Os barcodes coincidiram em todos os blocos, incluindo os 8.589 intervalos do tor
 | TDARipserer.jl | `93660e9` | Redirecionamentos compactos de H₁, expansão vetorizada do cubemap e ordenação dos graus |
 | TDARipserer.jl | `bec20e0` | Enumeração de triângulos por ordem das arestas e preparação exata do RedZeD |
 | TDARipserer.jl | `e7e3284` | Redução de suportes vazios e unitários no RedZeD e reuso de entradas inversas |
+| TDARipserer.jl | `5b4452d` | Colapso compacto em grafos esparsos maiores e montagem de triângulos com vizinhos reutilizados |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
