@@ -290,12 +290,25 @@ function _koszul_supports(F, rows, columns, n::Integer)
 end
 
 function _sparse_betti(F, scales, levels, dim)
+    if length(levels) > 2length(scales)
+        # The Koszul square is symmetric in the two axes over F₂.
+        # Sweep the longer axis to rebuild the boundary basis fewer times.
+        return map(permutedims, _sparse_betti_sweep(F, levels, scales, dim, 2))
+    end
+    return _sparse_betti_sweep(F, scales, levels, dim, 1)
+end
+
+function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     lower = findall(s -> length(s) == dim, F.simplices)
-    cells = _scale_order(F, dim + 1)
-    higher = _scale_order(F, dim + 2)
+    cells = _scale_order(F, dim + 1, coordinate)
+    higher = _scale_order(F, dim + 2, coordinate)
     down = _koszul_supports(F, lower, cells, dim)
     up = _koszul_supports(F, cells, higher, dim + 1)
     cell_grades, higher_grades = F.grades[cells], F.grades[higher]
+    if coordinate == 2
+        map!(reverse, cell_grades, cell_grades)
+        map!(reverse, higher_grades, higher_grades)
+    end
     down, up, cell_grades, higher_grades =
         _cancel_koszul_cofaces(down, up, cell_grades, higher_grades, scales, levels)
     width = length(down)

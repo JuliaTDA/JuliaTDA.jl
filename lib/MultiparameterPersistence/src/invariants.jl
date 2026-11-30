@@ -41,9 +41,9 @@ function _grid(scales, levels; max_grid=4096)
     return x, y
 end
 
-function _scale_order(F, simplex_size)
+function _scale_order(F, simplex_size, coordinate=1)
     indices = findall(s -> length(s) == simplex_size, F.simplices)
-    return sort!(indices; by=i -> F.grades[i][1])
+    return sort!(indices; by=i -> F.grades[i][coordinate])
 end
 
 function _component_root!(parents, i)

@@ -78,6 +78,13 @@ end
     @test findall(!iszero, fine.beta1.values) ==
           [CartesianIndex(3, 3), CartesianIndex(4, 4)]
     @test all(iszero, fine.beta2.values)
+
+    scales = [0.0, 0.25, 0.5, 2.0]
+    levels = 0.0:0.125:1.0
+    tall = bigraded_betti(F; scales, levels, dim=1)
+    reversed = Bifiltration(F.simplices, reverse.(F.grades))
+    wide = bigraded_betti(reversed; scales=levels, levels=scales, dim=1)
+    @test Tuple(grid.values for grid in tall) == Tuple(permutedims(grid.values) for grid in wide)
 end
 
 @testset "Sweeps agree with pointwise finite-grid invariants" begin
