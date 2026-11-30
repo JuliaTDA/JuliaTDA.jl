@@ -130,12 +130,25 @@ function _append_koszul_cycle!(kernel, images, preimages, column, index)
     return nothing
 end
 
-function _koszul_space(boundary_basis, kernel)
-    boundaries = copy(boundary_basis)
-    # Fundamental cycles have distinct largest rows. Each boundary pivot
-    # occupies one of those rows, so the free pivots index quotient generators.
+function _koszul_space(boundaries, kernel)
+    # Scale sweeps only fill empty pivot slots. A snapshot keeps its list
+    # of current pivots and shares their unchanged boundary columns.
     representatives = [cycle for cycle in kernel if isnothing(boundaries[last(cycle)])]
     return _KoszulSpace(boundaries, findall(!isnothing, boundaries), representatives)
+end
+
+function _merge_koszul_column!(added, boundaries, column)
+    while !isempty(column)
+        pivot = last(column)
+        previous = boundaries[pivot]
+        isnothing(previous) && (previous = added[pivot])
+        if isnothing(previous)
+            added[pivot] = column
+            return true
+        end
+        symdiff!(column, previous)
+    end
+    return false
 end
 
 function _quotient_koszul_column(space, column)
@@ -148,19 +161,37 @@ function _quotient_koszul_column(space, column)
     return residue
 end
 
-function _koszul_ranks(center, left, below, corner, width)
-    # Rank of the sum map modulo center boundaries.
-    r1 = if center === left || center === below
-        length(center.representatives)
+function _koszul_ranks(center, left, below, corner, boundaries)
+    width = length(boundaries)
+    center_homology = length(center.representatives)
+    center_boundaries = length(center.boundary_pivots)
+    left_boundaries = length(left.boundary_pivots)
+    below_boundaries = length(below.boundary_pivots)
+    left_homology = length(left.representatives)
+    below_homology = length(below.representatives)
+    center_cycles = center_homology + center_boundaries
+
+    # Included cycle spaces of equal dimension coincide, making the map
+    # to the center quotient surjective.
+    r1 = if center_homology == 0 || (left_homology == 0 && below_homology == 0)
+        0
+    elseif center_cycles == left_homology + left_boundaries ||
+            center_cycles == below_homology + below_boundaries
+        center_homology
     else
-        combined = copy(center.boundaries)
-        sum(_insert_koszul_column!(combined, copy(column))
+        added = _KoszulBasis(nothing, width)
+        sum(_merge_koszul_column!(added, boundaries, copy(column))
             for source in (left, below) for column in source.representatives; init=0)
     end
-    # Reduce both coordinates of the diagonal corner map modulo their
-    # respective boundaries. Row shifts keep their ambient chains disjoint.
-    if corner === left || corner === below
-        return r1, length(corner.representatives)
+
+    corner_homology = length(corner.representatives)
+    corner_boundaries = length(corner.boundary_pivots)
+    # Equal boundary dimensions make one of the two inclusion maps
+    # injective, hence their diagonal map has full rank.
+    if corner_boundaries == left_boundaries || corner_boundaries == below_boundaries
+        return r1, corner_homology
+    elseif left_homology == 0 && below_homology == 0
+        return r1, 0
     end
     r2 = 0
     if !isempty(corner.representatives)
@@ -274,12 +305,11 @@ function _sparse_betti(F, scales, levels, dim)
     beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
     previous_counts = zeros(Int, ns)
     redundant = falses(length(up))
-    boundaries = _KoszulBasis(nothing, width)
     images = _KoszulBasis(nothing, length(lower))
     preimages = _KoszulBasis(nothing, length(lower))
     kernel = BitSet[]
     for (j, level) in enumerate(levels)
-        fill!(boundaries, nothing)
+        boundaries = _KoszulBasis(nothing, width)
         fill!(images, nothing)
         fill!(preimages, nothing)
         empty!(kernel)
@@ -316,7 +346,7 @@ function _sparse_betti(F, scales, levels, dim)
                 _koszul_space(boundaries, kernel)
             end
             previous_counts[i] = active
-            r1, r2 = _koszul_ranks(center, left, below, corner, width)
+            r1, r2 = _koszul_ranks(center, left, below, corner, boundaries)
             beta0[i, j] = length(center.representatives) - r1
             beta1[i, j] = length(left.representatives) + length(below.representatives) - r1 - r2
             beta2[i, j] = length(corner.representatives) - r2
