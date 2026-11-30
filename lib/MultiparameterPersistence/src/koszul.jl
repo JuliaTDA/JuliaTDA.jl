@@ -10,10 +10,7 @@
 end
 
 function _component_betti(F, scales, levels)
-    vertex_ids = _scale_order(F, 1)
-    edge_ids = _scale_order(F, 2)
-    labels = Dict(only(F.simplices[id]) => i for (i, id) in enumerate(vertex_ids))
-    endpoints = [NTuple{2,Int}(map(v -> labels[v], F.simplices[id])) for id in edge_ids]
+    vertex_ids, edge_ids, endpoints = _component_incidence(F)
     vertex_grades, edge_grades = F.grades[vertex_ids], F.grades[edge_ids]
     ns, nl = length(scales), length(levels)
     n = length(vertex_ids)

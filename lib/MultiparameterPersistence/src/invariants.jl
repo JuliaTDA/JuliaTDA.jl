@@ -54,11 +54,25 @@ function _component_root!(parents, i)
     return i
 end
 
-function _component_grid(F, scales, levels)
+function _component_incidence(F)
     vertex_ids = _scale_order(F, 1)
     edge_ids = _scale_order(F, 2)
-    labels = Dict(only(F.simplices[id]) => i for (i, id) in enumerate(vertex_ids))
-    endpoints = [NTuple{2,Int}(map(v -> labels[v], F.simplices[id])) for id in edge_ids]
+    labels = Dict{Int,Int}()
+    sizehint!(labels, length(vertex_ids))
+    for (i, id) in enumerate(vertex_ids)
+        (vertex,) = F.simplices[id]::Tuple{Int}
+        labels[vertex] = i
+    end
+    endpoints = Vector{NTuple{2,Int}}(undef, length(edge_ids))
+    for (i, id) in enumerate(edge_ids)
+        a, b = F.simplices[id]::NTuple{2,Int}
+        endpoints[i] = labels[a], labels[b]
+    end
+    return vertex_ids, edge_ids, endpoints
+end
+
+function _component_grid(F, scales, levels)
+    vertex_ids, edge_ids, endpoints = _component_incidence(F)
     values = zeros(Int, length(scales), length(levels))
     parents = collect(eachindex(vertex_ids))
     sizes = similar(parents)
@@ -216,12 +230,13 @@ generators/relations/syzygies, not pointwise topological Betti numbers.
 The three named outputs `beta0`, `beta1`, and `beta2` describe generators,
 relations, and relations among relations of the **H`dim` module**. In particular,
 `beta2` is not H₂. Inclusion-map ranks are computed exactly over F₂ using component
-maps in H₀ and sparse boundary elimination in higher dimensions. The cumulative sum in both directions of `beta0.values -
-beta1.values + beta2.values` reconstructs the sampled Hilbert function.
+maps in H₀ and sparse boundary elimination in higher dimensions. The cumulative
+sum in both directions of `beta0.values - beta1.values + beta2.values`
+reconstructs the sampled Hilbert function.
 
 Grid/chain guards are those of [`hilbert_function`](@ref), with the workspace
-estimate conservatively multiplied by the number of grid positions. Above the upper grid boundary the sampled module extends constantly;
-no artificial death is inserted. Changing/coarsening the axes changes the
+estimate conservatively multiplied by the number of grid positions. The sampled
+module extends constantly above the upper grid boundary. Changing/coarsening the axes changes the
 sampled module and may omit intermediate features.
 """
 function bigraded_betti(F::Bifiltration; scales, levels, dim::Integer=0, max_grid=4096,
