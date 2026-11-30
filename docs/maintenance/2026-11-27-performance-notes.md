@@ -741,6 +741,22 @@ O TDARipserer venceu os 18 blocos contra o modo FastZigzag do Dionysus. Os extre
 
 Os benchmarks foram executados um por vez, com limite de 4 GiB por grupo de processos e sem swap. O maior pico de um grupo foi de 1,28 GiB. A suíte direcionada passou 4.264 verificações em Julia 1.12.5 com checagem de limites e 4.237 em Julia 1.10.10. Outras 640 comparações confrontaram a redução em lote com o modo incremental nos graus de H₀ a H₄. [Amostras, hashes, testes e limites de memória](2026-11-30-zigzag-batch-results.jsonl)
 
+## Persistência zigzag em grafos com florestas dinâmicas
+
+Na redução cônica de um grafo, as colunas de dimensão dois mantêm uma floresta geradora mínima pela ordem original de inserção das arestas. Quando uma coluna fecha um ciclo, o pivô é a maior aresta do ciclo. Uma árvore link-cut encontra essa aresta ao longo do caminho sem materializar a cadeia inteira. Uma varredura de união e busca reduz as colunas de dimensão um. O espaço de trabalho do caminho em lote para grafos é linear no tamanho do complexo inicial mais o número de eventos, incluindo as cópias do cone. [Sleator e Tarjan, árvores dinâmicas](https://www.cs.cmu.edu/~sleator/papers/dynamic-trees.pdf) · [Dey, Hou e Parsa, persistência em grafos](https://arxiv.org/abs/2302.12796)
+
+Os tempos incluem a montagem do cone, a redução em F₂ e a recuperação dos diagramas. Julia e Dionysus 2.2.3 usaram um núcleo lógico com os dados já carregados. O Dionysus recebeu a filtragem e os tempos por célula preparados. Cada cenário teve seis blocos contrabalançados, com pelo menos 2,189 s por lote. [FastZigzag no Dionysus](https://www.mrzv.org/software/dionysus2/tutorial/fast-zigzag-apex.html)
+
+| Entrada | Eventos | Julia anterior | Julia com floresta | Dionysus FastZigzag | IC 95% Julia/Dionysus |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Anel de 4.096 vértices | 19.981 | 138,4 ms | 11,1 ms | 0,517 s | 0,021–0,023 |
+| Anel de 8.192 vértices | 54.279 | — | 35,9 ms | 3,694 s | 0,0096–0,0103 |
+| Grafo em escada de 12.288 vértices | 70.719 | — | 48,9 ms | 2,078 s | 0,022–0,025 |
+
+Julia venceu 18 de 18 blocos contra o Dionysus, com os mesmos extremos de todos os intervalos. No anel de 4.096 vértices, as alocações gerenciadas por chamada passaram de 204,2 para 10,8 MB. O anel de 22.000 vértices teve 145.053 eventos, levou 121,7 ms por chamada e atingiu 0,48 GiB de pico no grupo. Seus 72.527 intervalos coincidiram com uma referência independente que calcula os extremos a partir das mudanças de conectividade no anel.
+
+No toro de 180.012 eventos, usar a união e busca na última etapa da redução geral levou de 86,1 ms para 84,9 ms. O intervalo de 95% da razão pareada (0,951–1,043) inclui 1. Os testes passaram 4.303 verificações com checagem de limites em Julia 1.12.5 e 4.276 em Julia 1.10.10. Outras 576 comparações de grafos com vértices e arestas reinseridos conferiram o resultado contra o modo incremental. As medições rodaram um benchmark por vez, com teto de 4 GiB por grupo e sem swap. O maior pico foi de 2,81 GiB. [Amostras, referências independentes, hashes e limites de memória](2026-11-30-zigzag-forest-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -785,6 +801,7 @@ Os benchmarks foram executados um por vez, com limite de 4 GiB por grupo de proc
 | TDARipserer.jl | `27071fc` | Vizinhanças compactas em grafos Rips colapsados com até 2.048 vértices |
 | TDARipserer.jl | `e14e4c1` | Limite por bytes para graus densos em Rips colapsado |
 | TDARipserer.jl | `31ab67d` | Redução zigzag em lote por filtragem cônica |
+| TDARipserer.jl | `464f665` | Redução em lote de zigzag em grafos por floresta dinâmica |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
