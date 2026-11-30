@@ -230,9 +230,11 @@ generators/relations/syzygies, not pointwise topological Betti numbers.
 The three named outputs `beta0`, `beta1`, and `beta2` describe generators,
 relations, and relations among relations of the **H`dim` module**. In particular,
 `beta2` is not H₂. Inclusion-map ranks are computed exactly over F₂ using component
-maps in H₀ and sparse boundary elimination in higher dimensions. The cumulative
-sum in both directions of `beta0.values - beta1.values + beta2.values`
-reconstructs the sampled Hilbert function.
+maps in H₀ and sparse boundary elimination in higher dimensions. In higher
+dimensions, equal-grid-grade boundary pairs are contracted before the sweep.
+The cumulative sum in both directions of
+`beta0.values - beta1.values + beta2.values` reconstructs the sampled Hilbert
+function.
 
 Grid/chain guards are those of [`hilbert_function`](@ref), with the workspace
 estimate conservatively multiplied by the number of grid positions. The sampled

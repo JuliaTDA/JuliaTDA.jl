@@ -60,6 +60,26 @@ end
     @test all(grid -> all(iszero, grid.values), bigraded_betti(Bifiltration([], []); axes..., dim=2))
 end
 
+@testset "Bigraded cancellation on the sampled grid" begin
+    simplices = [(1,), (2,), (3,), (4,), (1, 2), (2, 3), (3, 4), (1, 4),
+                 (1, 3), (1, 2, 3), (1, 3, 4)]
+    grades = [(fill((0.0, 0.0), 8))...,
+              (0.25, 0.5), (0.5, 0.75), (2.0, 1.0)]
+    F = Bifiltration(simplices, grades)
+
+    coarse = bigraded_betti(F; scales=[0, 1, 2], levels=[0, 1], dim=1)
+    @test coarse.beta0.values == [1 0; 0 0; 0 0]
+    @test coarse.beta1.values == [0 0; 0 0; 0 1]
+    @test all(iszero, coarse.beta2.values)
+
+    fine = bigraded_betti(F; scales=[0, 0.25, 0.5, 2], levels=[0, 0.5, 0.75, 1], dim=1)
+    @test findall(!iszero, fine.beta0.values) ==
+          [CartesianIndex(1, 1), CartesianIndex(2, 2)]
+    @test findall(!iszero, fine.beta1.values) ==
+          [CartesianIndex(3, 3), CartesianIndex(4, 4)]
+    @test all(iszero, fine.beta2.values)
+end
+
 @testset "Sweeps agree with pointwise finite-grid invariants" begin
     MP = MultiparameterPersistence
     f = Bifiltration(

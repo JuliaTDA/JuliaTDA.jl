@@ -132,14 +132,9 @@ end
 
 function _koszul_space(boundary_basis, kernel)
     boundaries = copy(boundary_basis)
-    combined = copy(boundaries)
-    representatives = BitSet[]
-    for cycle in kernel
-        column = copy(cycle)
-        if _insert_koszul_column!(combined, column)
-            push!(representatives, column)
-        end
-    end
+    # Fundamental cycles have distinct largest rows. Each boundary pivot
+    # occupies one of those rows, so the free pivots index quotient generators.
+    representatives = [cycle for cycle in kernel if isnothing(boundaries[last(cycle)])]
     return _KoszulSpace(boundaries, findall(!isnothing, boundaries), representatives)
 end
 
@@ -181,14 +176,98 @@ function _koszul_ranks(center, left, below, corner, width)
     return r1, r2
 end
 
+# Coarsen grades to the requested grid before cancellation. A boundary
+# pivot at its coface's grade gives a filtered chain contraction.
+function _koszul_grid_grade(grade, scales, levels)
+    return (searchsortedfirst(scales, grade[1]; lt=(<)),
+            searchsortedfirst(levels, grade[2]; lt=(<)))
+end
+
+function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
+    cell_slots = [_koszul_grid_grade(g, scales, levels) for g in grades]
+    higher_slots = [_koszul_grid_grade(g, scales, levels) for g in higher_grades]
+    removed = zeros(Int, length(down))
+    relations = BitSet[]
+    retained = Vector{Union{Nothing,BitSet}}(nothing, length(up))
+    # A retained column has only lower-grade rows. Future cancellations
+    # are processed in grade order and leave the retained columns valid.
+    for h in sortperm(higher_slots)
+        hg = higher_slots[h]
+        hg[1] <= length(scales) && hg[2] <= length(levels) || continue
+        column = copy(up[h])
+        while true
+            first_relation = typemax(Int)
+            for row in column
+                id = removed[row]
+                if id != 0
+                    first_relation = min(first_relation, id)
+                end
+            end
+            first_relation == typemax(Int) && break
+            # Each relation was reduced against the previous ones.
+            symdiff!(column, relations[first_relation])
+        end
+        pivot = 0
+        for row in column
+            if cell_slots[row] == hg
+                pivot = row
+            end
+        end
+        if iszero(pivot)
+            if !isempty(column)
+                retained[h] = column
+            end
+        else
+            push!(relations, column)
+            removed[pivot] = length(relations)
+        end
+    end
+    keep = findall(iszero, removed)
+    cofaces = findall(!isnothing, retained)
+    isempty(relations) && return down, up, grades, higher_grades
+    mapping = zeros(Int, length(down))
+    for (i, row) in enumerate(keep)
+        mapping[row] = i
+    end
+    return down[keep], [BitSet(mapping[row] for row in retained[h]::BitSet) for h in cofaces],
+        grades[keep], higher_grades[cofaces]
+end
+
+function _koszul_supports(F, rows, columns, ::Val{N}) where {N}
+    lookup = Dict{NTuple{N,Int},Int}()
+    sizehint!(lookup, length(rows))
+    for (i, id) in enumerate(rows)
+        lookup[F.simplices[id]::NTuple{N,Int}] = i
+    end
+    support = Vector{BitSet}(undef, length(columns))
+    for (i, id) in enumerate(columns)
+        simplex = F.simplices[id]::NTuple{N + 1,Int}
+        ids = ntuple(Val(N + 1)) do omit
+            face = ntuple(j -> simplex[j + (j >= omit)], Val(N))
+            lookup[face]
+        end
+        support[i] = BitSet(ids)
+    end
+    return support
+end
+
+function _koszul_supports(F, rows, columns, n::Integer)
+    n == 1 && return _koszul_supports(F, rows, columns, Val(1))
+    n == 2 && return _koszul_supports(F, rows, columns, Val(2))
+    n == 3 && return _koszul_supports(F, rows, columns, Val(3))
+    return _boundary_supports(F, rows, columns)
+end
+
 function _sparse_betti(F, scales, levels, dim)
     lower = findall(s -> length(s) == dim, F.simplices)
     cells = _scale_order(F, dim + 1)
     higher = _scale_order(F, dim + 2)
-    down = _boundary_supports(F, lower, cells)
-    up = _boundary_supports(F, cells, higher)
+    down = _koszul_supports(F, lower, cells, dim)
+    up = _koszul_supports(F, cells, higher, dim + 1)
     cell_grades, higher_grades = F.grades[cells], F.grades[higher]
-    width = length(cells)
+    down, up, cell_grades, higher_grades =
+        _cancel_koszul_cofaces(down, up, cell_grades, higher_grades, scales, levels)
+    width = length(down)
     ns, nl = length(scales), length(levels)
     empty = _KoszulSpace(_KoszulBasis(nothing, width), Int[], BitSet[])
     previous, current = fill(empty, ns), Vector{_KoszulSpace}(undef, ns)
