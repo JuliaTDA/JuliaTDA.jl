@@ -522,6 +522,23 @@ Cada série usou processos aquecidos e as seis ordens possíveis das implementa�
 
 As suítes direcionadas passaram 4.042 verificações em Julia 1.12.5 com verificação de limites e 3.914 em Julia 1.10.10. As amostras incluem pilotos, ablações e repetições do O(3) e do toro de 4.096 pontos. [Amostras, sementes, perfis e testes](2026-11-30-redzed-active-edges-results.jsonl)
 
+## Redução de suportes unitários no RedZeD
+
+| Distâncias preparadas, H₀–H₁ | Intervalos | Julia anterior | Julia otimizado | RedZeD C++ 0.1.1 | Blocos a favor de Julia | IC 95% Julia/C++ |
+|---|---:|---:|---:|---:|---:|---:|
+| Dragon, 2.000 pontos | 2.576 | 96,5 ms | **93,6 ms** | 129,6 ms | 6/6 | 0,714–0,768 |
+| O(3), 3.072 pontos | 7.469 | 0,598 s | **0,476 s** | 0,593 s | 6/6 | 0,773–0,803 |
+| Toro elíptico, 5.632 pontos | 7.220 | 9,551 s | **4,496 s** | 9,535 s | 6/6 | 0,439–0,603 |
+| Toro irregular, 6.656 pontos | 8.589 | 5,727 s | **2,803 s** | 5,337 s | 6/6 | 0,495–0,573 |
+
+As comparações da tabela usaram `bec20e0` como referência, processos aquecidos em um núcleo e as seis ordens possíveis. Os menores lotes da tabela e do toro de 6.656 pontos foram de 2,253 s e 4,523 s, respectivamente. Os dois backends receberam as mesmas distâncias representáveis em `Float32`, armazenadas em matrizes de `Float64`.
+
+A linha de 5.632 pontos mede a primeira variante desta rodada. Na repetição, essa variante levou 4,589 s, a revisão final levou 4,300 s e o C++ levou 8,992 s. A revisão final venceu os seis blocos contra o C++ e teve diferença inconclusiva frente à primeira variante, com intervalo pareado de 95% de 0,914–1,043. Em um teste isolado no mesmo processo, o tempo caiu de 4,061 s para 3,838 s, com seis blocos a favor da revisão final.
+
+No toro de 5.632 pontos, 60.523 das 61.723 operações inversas amostradas tinham suportes unitários iguais. Na amostra de 65.921 mesclagens para outro vetor, pelo menos um suporte estava vazio em 59.867. Para H₁, os conjuntos vazios e unitários são identificados pelo estado de cada entrada. Quando a soma retorna um pivô único, a redução recebe o próprio rank e economiza a construção do vetor de fronteira. O commit `e7e3284` também mantém a entrada inversa do pivô disponível durante a atualização, reaproveita os ranks já ordenados e remove suportes unitários iguais diretamente.
+
+Os barcodes coincidiram em todos os blocos, incluindo os 8.589 intervalos do toro de 6.656 pontos. As revisões Julia também preservaram a ordem e as localizações, inclusive no toro de 4.096 pontos com as distâncias originais em `Float64`. As suítes direcionadas passaram 4.042 verificações em Julia 1.12.5 com verificação de limites e 3.914 em Julia 1.10.10. [Amostras, perfis, sementes e testes](2026-11-30-redzed-singleton-supports-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -554,6 +571,7 @@ As suítes direcionadas passaram 4.042 verificações em Julia 1.12.5 com verifi
 | TDARipserer.jl | `0a353c5` | Ordenação exata por prefixos, reuso de vetores das florestas e índices de H₁ de largura completa |
 | TDARipserer.jl | `93660e9` | Redirecionamentos compactos de H₁, expansão vetorizada do cubemap e ordenação dos graus |
 | TDARipserer.jl | `bec20e0` | Enumeração de triângulos por ordem das arestas e preparação exata do RedZeD |
+| TDARipserer.jl | `e7e3284` | Redução de suportes vazios e unitários no RedZeD e reuso de entradas inversas |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
