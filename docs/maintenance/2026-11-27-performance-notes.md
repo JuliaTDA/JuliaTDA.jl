@@ -671,6 +671,24 @@ No perfil de 216³ uniforme, 11.558 das 21.906 amostras passaram pela projeção
 
 Os extremos de H₀ a H₂ sobre F₂ coincidiram com o FlashCubical nas duas entradas. As revisões Julia também preservaram a ordem e as localizações. Cinco controles com limiares e cortes em 320³ coincidiram com o oráculo do FlashCubical. As suítes direcionadas passaram 2.191 verificações em Julia 1.10.10 e 1.12.5, com checagem de limites nesta última. Os três controles em 1.10.10 com mais de um milhão de vértices verificaram também o caminho público, incluindo o caso de prefixos concentrados. [Amostras, hashes, fontes e testes](2026-11-30-cubical-rank-workspace-results.jsonl)
 
+## Pivôs livres na redução cúbica de H₁
+
+Em 216³ com ruído uniforme, 2.746.160 de 5.764.021 colunas de H₁ (47,6%) encontram o primeiro pivô livre. O redutor ordena os índices de até quatro quadrados incidentes, cancela os índices repetidos em F₂ e registra o suporte curto diretamente quando o primeiro pivô está livre. Se o pivô já estiver ocupado, a eliminação prossegue na árvore de bits.
+
+Medianas da API pública de H₀ a H₂ em Float64, com os dados residentes e um núcleo de desempenho por medição no i9-13980HX. Foram seis blocos contrabalançados por cenário. A chamada mais curta da tabela levou 3,618 s. O FlashCubical 0.1.0 usa a API Python. [FlashCubical](https://arxiv.org/abs/2606.04801)
+
+| Volume | Julia anterior | Julia com pivôs livres | FlashCubical |
+| --- | ---: | ---: | ---: |
+| Uniforme, 216³ | 8,964 s | 8,918 s | — |
+| Uniforme, 240³ | 14,284 s | 13,726 s | 17,099 s |
+| Suave, 336³ | 3,809 s | 3,726 s | — |
+
+Em 240³, o Julia com pivôs livres venceu os seis blocos contra o FlashCubical. A razão pareada dos tempos foi 0,820, com intervalo de bootstrap de 95% de 0,784–0,843. Contra a revisão anterior, a razão foi 0,956 em 240³ (IC 0,925–1,006), 0,976 em 216³ (IC 0,966–1,006) e 0,977 no volume suave (IC 0,962–1,008). A etapa isolada de projeção e redução de H₁ em 216³ passou de 6,472 s para 6,221 s, com razão pareada de 0,953 (IC 0,921–0,994).
+
+Em 240³, as alocações Julia por chamada passaram de 2.677,4 MB para 2.629,5 MB. O pico residente dos processos, que inclui o aquecimento e a validação, foi de 2,56 GiB na versão anterior, 2,64 GiB com pivôs livres e 1,83 GiB no FlashCubical. A decodificação de coordenadas com recíprocos, testada separadamente em 216³, apresentou razão pareada de 1,027 (IC 0,957–1,054).
+
+Os extremos dos 5.064.351 intervalos de 240³ coincidiram com o FlashCubical. As revisões Julia também produziram a mesma ordem de intervalos e as mesmas localizações nos três volumes. Os testes cúbicos passaram 6.011 verificações em cada versão de Julia (1.10.10 e 1.12.5). O novo teste de regressão cobre cancelamentos em F₂ com pivôs livres e ocupados. [Amostras, fontes, hashes e testes](2026-11-30-cubical-initial-pivots-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -711,6 +729,7 @@ Os extremos de H₀ a H₂ sobre F₂ coincidiram com o FlashCubical nas duas en
 | TDARipserer.jl | `ea5393d`, `a89fa18` | Redirecionamentos compactos mais largos e reuso dos contatos das florestas |
 | TDARipserer.jl | `d74db16` | Redução cúbica esparsa acima do limite dos ranks compactados |
 | TDARipserer.jl | `6517367` | Reuso do mapa cúbico para ordenar os graus |
+| TDARipserer.jl | `32e81fb` | Registro direto de pivôs livres na redução cúbica de H₁ |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
