@@ -294,6 +294,14 @@ A revisão `8b710ba` passa os vetores estáticos ao MiniQhull sem a conversão e
 
 A opção `Q5` preservou a ordem nativa nos conjuntos testados e teve latência inconclusiva nos lotes longos. A troca do binário do Qhull preservou a conectividade medida e aumentou o tempo de 2,793 para 3,052 s na grade 32³ embaralhada. As duas bibliotecas se identificam como 8.1-alpha3 e foram produzidas a partir de revisões de fonte diferentes, de modo que a medição caracteriza a troca do binário como um todo. [Amostras de Alpha, hashes e controles de Qhull](2026-11-29-alpha-native-geometry-results.jsonl)
 
+## Carregamento sob demanda e primeira chamada cúbica
+
+Adiar as dependências espaciais reduziu o processo inteiro no Bonsai 128³ de 2,226 para 2,168 s nos seis blocos. No volume uniforme independente de 96³ com 321.442 intervalos, o processo passou de 2,239 para 2,327 s, com intervalo da razão pareada entre 0,808 e 1,110. Os barcodes, as coordenadas e a ordem dos intervalos Julia coincidiram. Os quatro protótipos ficam registrados como experimentos.
+
+Em uma rodada com o Bonsai, o cálculo dentro do processo levou 523 ms em Julia e 520 ms no FlashCubical. O processo completo levou 1,919 s em Julia e 644 ms no FlashCubical. No volume uniforme independente, o cálculo levou 757 ms em Julia e 927 ms no FlashCubical, com o processo completo ainda mais rápido no FlashCubical. O perfil atribuiu o custo de importação principalmente à própria imagem do TDARipserer e a dependências como SparseArrays, StaticArrays e REPL.
+
+Adiar apenas o NearestNeighbors reduziu a primeira chamada de Rips indexado de 2,675 para 2,489 s e a de Rips reduzido de 6,815 para 6,359 s, com resultados exatos e latências aquecidas inconclusivas. Adiar ProgressMeter elevou a primeira chamada com `verbose=true` de 191 para 1.478 ms. O controle espacial de Alpha preservou os intervalos localizados e teve latência inconclusiva. [Perfis, amostras e assinaturas](2026-11-29-cubical-module-load-experiments-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
