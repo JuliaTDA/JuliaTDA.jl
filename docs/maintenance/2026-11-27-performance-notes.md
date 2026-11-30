@@ -950,6 +950,29 @@ Os tempos incluem construção e persistência em F₂ a partir dos pontos já c
 
 Os 66.303 intervalos das três entradas coincidiram com GUDHI `exact`, com desvio máximo de 6,67 × 10⁻¹⁶ nos extremos da revisão otimizada e corte de persistência de 10⁻¹⁰ no diâmetro. Fixando o mesmo cálculo de circunsferas, a nova montagem preservou bit a bit os graus de todos os símplices e os intervalos ordenados com suas localizações. A suíte de Alpha passou 265 verificações em cada versão de Julia, 1.12.5 e 1.10.10, com checagem de limites. As execuções rodaram uma por vez, com teto de 1 GiB por grupo e swap desativado. Incluindo as suítes, o maior pico foi de 679,0 MiB, sem eventos de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-descending-faces-results.jsonl)
 
+## Redução dual da última dimensão em Alpha 4D–6D
+
+O commit `7767d6a` estende a redução dual implícita sobre F₂ à última dimensão em 4D, 5D ou 6D. A seleção usa chamadas silenciosas com corte de persistência não negativo e sem representantes na dimensão terminal. Cada face que sobreviveu à redução anterior vira uma aresta entre até duas células máximas. Uma varredura decrescente com união e busca escolhe os pivôs na mesma ordem da redução de colunas. O caminho geral atende às incidências com mais de duas cofaces. [Dualidade e cálculo de persistência](https://doi.org/10.1140/epjds%2Fs13688-017-0109-5)
+
+| Etapa terminal com a matriz anterior preparada | Redução de colunas | Grafo dual | Alocações por chamada |
+|---|---:|---:|---:|
+| H₃, uniforme 4D com 2.048 pontos | 40,21 ms | **26,32 ms** | 13,45 → 9,20 MB |
+| H₃, uniforme 4D com 4.096 pontos | 82,65 ms | **51,02 ms** | 25,98 → 18,23 MB |
+| H₄, uniforme 5D com 640 pontos | 72,33 ms | **39,41 ms** | 14,29 → 8,88 MB |
+| H₅, casca 6D com 208 pontos | 45,51 ms | **25,64 ms** | 8,06 → 4,55 MB |
+| H₅, uniforme 6D com 240 pontos | 90,24 ms | **43,26 ms** | 15,17 → 9,03 MB |
+
+Cada mediana da etapa terminal resume quatro blocos de pelo menos um segundo por braço. O cálculo inclui a montagem da última matriz ou do grafo e a recuperação dos intervalos. Os intervalos ordenados e suas localizações foram idênticos bit a bit entre os dois caminhos.
+
+| Cálculo completo em nuvens inéditas | Símplices | Julia com colunas | Julia com grafo dual | GUDHI 3.13.0 `safe` | IC 95% da razão Julia dual/colunas |
+|---|---:|---:|---:|---:|---:|
+| Uniforme 4D, 4.096 pontos, H₀–H₃ | 732.201 | 0,989 s | **0,937 s** | 1,565 s | 0,949–0,970 |
+| Uniforme 6D, 240 pontos, H₀–H₅ | 1.146.885 | 1,726 s | 1,748 s | 3,409 s | 0,998–1,040 |
+
+A tabela usa seis blocos por braço com pelo menos 3,4 s cronometrados, um núcleo lógico e os pontos já carregados. Os braços Julia alternaram a cada chamada dentro do processo. A primeira série alternou lotes completos e mediu 0,982 e 0,996 s em 4D e 1,742 e 1,695 s em 6D. A repetição confirmou a redução de tempo total em 4D. Em 6D, o efeito ponta a ponta ficou inconclusivo entre as duas séries. As alocações gerenciadas passaram de 149,48 para 141,73 MB por chamada em 4D e de 214,01 para 207,87 MB em 6D.
+
+Os dois caminhos Julia preservaram exatamente os intervalos ordenados e suas localizações nas nuvens inéditas. Os 82.195 intervalos coincidiram com GUDHI `exact`, com desvio máximo de 4,45 × 10⁻¹⁶ nos extremos e persistência mínima de 10⁻¹⁰ em unidades de diâmetro. A suíte de Alpha passou 278 verificações em Julia 1.12.5 e 278 em Julia 1.10.10, com checagem de limites. O maior pico foi de 675,6 MiB. As execuções rodaram uma por vez, com teto de 1 GiB e swap desativado, sem eventos de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-dual-highdim-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
