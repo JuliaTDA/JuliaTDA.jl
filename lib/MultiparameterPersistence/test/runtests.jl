@@ -178,3 +178,43 @@ end
     @test maximum(abs.(v(signed_measure(F))-v(signed_measure(perturbed))))<=
         length(F.simplices)*delta/(.7*sqrt(exp(1)))+1e-12
 end
+
+
+@testset "Free cycles and unused samples in bigraded Betti tables" begin
+    # The last edge creates a cycle at the join of two incomparable grades.
+    simplices = [(1,), (2,), (3,), (1, 2), (2, 3), (1, 3), (1, 2, 3)]
+    grades = [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (1.0, 0.0),
+              (0.0, 1.0), (0.0, 0.0), (3.0, 3.0)]
+    for offset in (0, typemax(Int) ÷ 4)
+        F = Bifiltration([map(v -> v + offset, s) for s in simplices], grades)
+        # A fine second axis also exercises the transposed sweep.
+        for end_level in (2.0, 3.5)
+            scales = [-1.0, -0.0, 0.0, 1.0, 2.0, 3.0]
+            levels = collect(-1.0:0.25:end_level)
+            result = bigraded_betti(F; scales, levels, dim=1)
+            expected0 = zeros(Int, length(scales), length(levels))
+            expected0[findfirst(==(1.0), scales), findfirst(==(1.0), levels)] = 1
+            expected1 = zeros(Int, size(expected0))
+            if end_level >= 3.0
+                expected1[end, findfirst(==(3.0), levels)] = 1
+            end
+            @test result.beta0.values == expected0
+            @test result.beta1.values == expected1
+            @test all(iszero, result.beta2.values)
+        end
+    end
+
+    vertices = [(1,), (2,), (3,), (4,)]
+    edges = [(a, b) for a in 1:3 for b in (a + 1):4]
+    triangles = [(1, 2, 3), (1, 2, 4), (1, 3, 4), (2, 3, 4)]
+    F = Bifiltration(vcat(vertices, edges, triangles),
+                    vcat(fill((0.0, 0.0), 10), [(1.0, 0.0), (0.0, 1.0), (0.0, 0.0), (0.0, 0.0)]))
+    B = bigraded_betti(F; scales=[0.0, 1.0, 2.0], levels=[0.0, 1.0, 2.0], dim=2)
+    @test B.beta0.values == [0 0 0; 0 1 0; 0 0 0]
+    @test all(iszero, B.beta1.values)
+    @test all(iszero, B.beta2.values)
+    for dim in (Int32(2), big(2))
+        other = bigraded_betti(F; scales=[0.0, 1.0, 2.0], levels=[0.0, 1.0, 2.0], dim)
+        @test map(d -> d.values, other) == map(d -> d.values, B)
+    end
+end

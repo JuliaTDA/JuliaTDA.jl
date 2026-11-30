@@ -229,10 +229,12 @@ end
     return nothing
 end
 
-function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
+function _cancel_koszul_cofaces(
+    down, up, grades, higher_grades, scales, levels, ::Val{Ranked}=Val(false)
+) where {Ranked}
     isempty(up) && return down, up, grades, higher_grades
-    cell_slots = [_koszul_grid_grade(g, scales, levels) for g in grades]
-    higher_slots = [_koszul_grid_grade(g, scales, levels) for g in higher_grades]
+    cell_slots = Ranked ? grades : [_koszul_grid_grade(g, scales, levels) for g in grades]
+    higher_slots = Ranked ? higher_grades : [_koszul_grid_grade(g, scales, levels) for g in higher_grades]
     # The first cancellation must come from an original boundary.
     has_pair = any(eachindex(up)) do h
         hg = higher_slots[h]
@@ -248,7 +250,7 @@ function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
     marks = zeros(UInt8, length(down))
     touched, pending, members = Int[], Int[], Int[]
     minimum_level = Dict{Vector{Int},Int}()
-    for h in sortperm(higher_slots)
+    for h in (Ranked ? eachindex(up) : sortperm(higher_slots))
         hg = higher_slots[h]
         hg[1] <= length(scales) && hg[2] <= length(levels) || continue
         for row in up[h]
@@ -333,6 +335,161 @@ end
 _koszul_bitsets(supports::Vector{BitSet}) = supports
 _koszul_bitsets(supports) = BitSet[BitSet(rows) for rows in supports]
 
+@inline function _koszul_vertex_key(vertices, bits)
+    key = UInt64(0)
+    for vertex in vertices
+        key = (key << bits) | UInt64(vertex)
+    end
+    return key
+end
+
+function _koszul_encoded_supports(F, rows, columns, ::Val{N}, bits) where {N}
+    lookup = Dict{UInt64,Int}()
+    sizehint!(lookup, length(rows))
+    @inbounds for (i, id) in enumerate(rows)
+        simplex = F.simplices[id]::NTuple{N,Int}
+        lookup[_koszul_vertex_key(simplex, bits)] = i
+    end
+    support = Vector{NTuple{N + 1,Int}}(undef, length(columns))
+    shifts = ntuple(i -> (N + 1 - i) * bits, Val(N + 1))
+    masks = map(shift -> (UInt64(1) << shift) - UInt64(1), shifts)
+    @inbounds for (i, id) in enumerate(columns)
+        simplex = F.simplices[id]::NTuple{N + 1,Int}
+        packed = _koszul_vertex_key(simplex, bits)
+        support[i] = ntuple(Val(N + 1)) do omit
+            shift = shifts[omit]
+            lower = packed & masks[omit]
+            upper = (packed >>> (shift + bits)) << shift
+            lookup[upper | lower]
+        end
+    end
+    return support
+end
+
+function _koszul_encoded_supports(F, rows, columns, n::Integer, bits)
+    if n in (1, 2, 3) && (Int(n) + 1) * bits <= 64
+        return _koszul_encoded_supports(F, rows, columns, Val(Int(n)), bits)
+    end
+    return _koszul_supports(F, rows, columns, n)
+end
+
+function _order_koszul_grades(ids, grades, nx, ny, ::Val{Both}) where {Both}
+    # A fixed primary-axis order is enough for the sweep. Upper
+    # boundaries also need lexicographic order for filtered contraction.
+    key(grade) = Both ? (grade[1] - 1) * ny + grade[2] : grade[1]
+    positions = zeros(Int, Both ? nx * ny : nx)
+    @inbounds for grade in grades
+        positions[key(grade)] += 1
+    end
+    first = 1
+    @inbounds for i in eachindex(positions)
+        count = positions[i]
+        positions[i] = first
+        first += count
+    end
+    ordered_ids, ordered_grades = similar(ids), similar(grades)
+    @inbounds for i in eachindex(ids)
+        grade = grades[i]
+        bucket = key(grade)
+        position = positions[bucket]
+        ordered_ids[position] = ids[i]
+        ordered_grades[position] = grade
+        positions[bucket] += 1
+    end
+    return ordered_ids, ordered_grades
+end
+
+function _koszul_grid_chains(F, scales, levels, dim, coordinate)
+    lower, cells, higher = Int[], Int[], Int[]
+    cell_grades, higher_grades = NTuple{2,Int}[], NTuple{2,Int}[]
+    other = 3 - coordinate
+    largest_vertex = 0
+    @inbounds for i in eachindex(F.simplices)
+        dimension = length(F.simplices[i]) - 1
+        dim - 1 <= dimension <= dim + 1 || continue
+        grade = F.grades[i]
+        grade[coordinate] <= last(scales) && grade[other] <= last(levels) || continue
+        largest_vertex = max(largest_vertex, last(F.simplices[i]))
+        if dimension == dim - 1
+            push!(lower, i)
+        else
+            slot = _koszul_grid_grade((grade[coordinate], grade[other]), scales, levels)
+            if dimension == dim
+                push!(cells, i)
+                push!(cell_grades, slot)
+            else
+                push!(higher, i)
+                push!(higher_grades, slot)
+            end
+        end
+    end
+    nx, ny = length(scales), length(levels)
+    cells, cell_grades = _order_koszul_grades(cells, cell_grades, nx, ny, Val(false))
+    higher, higher_grades = _order_koszul_grades(higher, higher_grades, nx, ny, Val(true))
+    bits = 64 - leading_zeros(UInt64(largest_vertex))
+    down = _koszul_encoded_supports(F, lower, cells, dim, bits)
+    up = _koszul_encoded_supports(F, cells, higher, dim + 1, bits)
+    return lower, down, up, cell_grades, higher_grades
+end
+
+function _active_koszul_axes(cells, cofaces, nx, ny)
+    used_scales, used_levels = falses(nx), falses(ny)
+    for chain in (cells, cofaces)
+        @inbounds for (i, j) in chain
+            used_scales[i] = true
+            used_levels[j] = true
+        end
+    end
+    return findall(used_scales), findall(used_levels)
+end
+
+function _cycle_betti_grid(add_cycle::F, reset::R, grades, nx, ny) where {F,R}
+    beta0, beta1, beta2 = zeros(Int, nx, ny), zeros(Int, nx, ny), zeros(Int, nx, ny)
+    scales, levels = _active_koszul_axes(grades, (), nx, ny)
+    previous = zeros(Int, length(scales))
+    @inbounds for level in levels
+        reset()
+        column = 1
+        cycles = left = corner = 0
+        for (i, scale) in enumerate(scales)
+            while column <= length(grades) && grades[column][1] <= scale
+                if grades[column][2] <= level
+                    cycles += add_cycle(column)
+                end
+                column += 1
+            end
+            # The two incoming cycle spaces intersect in the corner.
+            # Without upper boundaries the first Betti table is their
+            # Hilbert-function difference and the other two vanish.
+            below = previous[i]
+            beta0[scale, level] = cycles - left - below + corner
+            previous[i] = cycles
+            left, corner = cycles, below
+        end
+    end
+    return beta0, beta1, beta2
+end
+
+function _cycle_betti(edges::Vector{NTuple{2,Int}}, grades, vertices, nx, ny)
+    parents = Vector{Int}(undef, vertices)
+    sizes = similar(parents)
+    function reset()
+        parents .= eachindex(parents)
+        fill!(sizes, 1)
+        return nothing
+    end
+    add_cycle(i) = @inbounds !_join_components!(parents, sizes, edges[i]...)
+    return _cycle_betti_grid(add_cycle, reset, grades, nx, ny)
+end
+
+function _cycle_betti(down, grades, lower, nx, ny)
+    columns = _koszul_bitsets(down)
+    images = _KoszulBasis(nothing, lower)
+    reset() = fill!(images, nothing)
+    add_cycle(i) = @inbounds !_insert_koszul_column!(images, copy(columns[i]))
+    return _cycle_betti_grid(add_cycle, reset, grades, nx, ny)
+end
+
 function _sparse_betti(F, scales, levels, dim)
     if length(levels) > 2length(scales)
         # The Koszul square is symmetric in the two axes over F₂.
@@ -343,24 +500,23 @@ function _sparse_betti(F, scales, levels, dim)
 end
 
 function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
-    lower = findall(s -> length(s) == dim, F.simplices)
-    cells = _scale_order(F, dim + 1, coordinate)
-    higher = _scale_order(F, dim + 2, coordinate)
-    down = _koszul_supports(F, lower, cells, dim)
-    up = _koszul_supports(F, cells, higher, dim + 1)
-    cell_grades, higher_grades = F.grades[cells], F.grades[higher]
-    if coordinate == 2
-        map!(reverse, cell_grades, cell_grades)
-        map!(reverse, higher_grades, higher_grades)
-    end
+    lower, down, up, cell_grades, higher_grades =
+        _koszul_grid_chains(F, scales, levels, dim, coordinate)
     down, up, cell_grades, higher_grades =
-        _cancel_koszul_cofaces(down, up, cell_grades, higher_grades, scales, levels)
+        _cancel_koszul_cofaces(down, up, cell_grades, higher_grades, scales, levels, Val(true))
+    nx, ny = length(scales), length(levels)
+    if isempty(up)
+        return _cycle_betti(down, cell_grades, length(lower), nx, ny)
+    end
     down, up = _koszul_bitsets(down), _koszul_bitsets(up)
     width = length(down)
-    ns, nl = length(scales), length(levels)
+    # A slice without chain events repeats its predecessor. Along that
+    # axis one Koszul map is the identity, so the omitted Betti entries are zero.
+    active_scales, active_levels = _active_koszul_axes(cell_grades, higher_grades, nx, ny)
+    ns = length(active_scales)
     empty = _KoszulSpace(_KoszulBasis(nothing, width), Int[], BitSet[])
     previous, current = fill(empty, ns), Vector{_KoszulSpace}(undef, ns)
-    beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
+    beta0, beta1, beta2 = zeros(Int, nx, ny), zeros(Int, nx, ny), zeros(Int, nx, ny)
     previous_counts = zeros(Int, ns)
     redundant = falses(length(up))
     images = _KoszulBasis(nothing, length(lower))
@@ -368,14 +524,14 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     kernel = BitSet[]
     added = _KoszulBasis(nothing, width)
     joined = _KoszulBasis(nothing, 2width)
-    for (j, level) in enumerate(levels)
+    for level in active_levels
         boundaries = _KoszulBasis(nothing, width)
         fill!(images, nothing)
         fill!(preimages, nothing)
         empty!(kernel)
         c = h = 1
         active = 0
-        for (i, scale) in enumerate(scales)
+        for (i, scale) in enumerate(active_scales)
             last_active = active
             while c <= width && cell_grades[c][1] <= scale
                 if cell_grades[c][2] <= level
@@ -407,9 +563,9 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
             end
             previous_counts[i] = active
             r1, r2 = _koszul_ranks(center, left, below, corner, boundaries, added, joined)
-            beta0[i, j] = length(center.representatives) - r1
-            beta1[i, j] = length(left.representatives) + length(below.representatives) - r1 - r2
-            beta2[i, j] = length(corner.representatives) - r2
+            beta0[scale, level] = length(center.representatives) - r1
+            beta1[scale, level] = length(left.representatives) + length(below.representatives) - r1 - r2
+            beta2[scale, level] = length(corner.representatives) - r2
             current[i] = center
         end
         previous, current = current, previous
