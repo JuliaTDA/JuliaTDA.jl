@@ -1509,6 +1509,20 @@ allocations, process peak RSS and cgroup peak memory. Use one active
 benchmark at a time with a 4 GiB group limit and zero swap.
 [Fixtures, adapters and raw samples](../../docs/maintenance/2026-11-30-cubical-compact-dual-results.jsonl)
 
+#### Packed locations in 2D cubical diagrams
+
+Reuse the uniform 3,072² and Lena 2,048² inputs. Generate the independent
+4,096² image in column-major order with NumPy seed 8114907. Measure full
+H₀ and H₁ diagram creation from resident Float64 data on logical CPU 8.
+The separate location workload times Julia diagram creation and one read
+of the birth and death cells of every interval through the public API.
+
+Check the sorted endpoints against FlashCubical and the ordered endpoint
+and location digests against the previous Julia revision. Load serialized
+intervals and diagrams from the previous release in a separate worker.
+The harness executes one group at a time with a 4 GiB memory limit and
+zero swap. [Fixtures, workers and raw samples](../../docs/maintenance/2026-11-30-cubical-packed-location-results.jsonl)
+
 #### Streaming cubical columns and reusing serial forest buffers
 
 Compare TDARipserer `910d662` and `66c8bd2` on Julia 1.12.5 with one

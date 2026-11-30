@@ -808,6 +808,25 @@ Julia e FlashCubical devolveram os mesmos extremos nas três imagens, incluindo 
 
 Passaram 6.016 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 6.016 em Julia 1.10.10, ambas com checagem de limites. Foram conferidos mais 384 casos com empates, cortes e limiares. [Amostras, variantes, receitas e verificações](2026-11-30-cubical-compact-dual-results.jsonl)
 
+## Localizações compactas nos intervalos cúbicos 2D
+
+Os commits `a04e001` e `2767625` guardam em um código de 64 bits os índices dos dois vértices, a largura da imagem, o eixo e o indicador de morte finita. O acesso às células reconstrói os mesmos objetos `Cube`. Nascimento e morte permanecem nos campos numéricos do intervalo. O formato compacto atende às imagens de até 16.777.216 vértices e largura de até 8.192. A entrada do vetor continua ocupando 24 bytes no processo x86-64.
+
+| Operação | Julia anterior | Julia otimizado | FlashCubical 0.1.0 | IC 95% atual/anterior | IC 95% Julia/FlashCubical |
+|---|---:|---:|---:|---:|---:|
+| Ruído uniforme, 3.072² | 967,8 ms | 851,2 ms | 1,039 s | 0,852–0,942 | 0,807–0,840 |
+| Ruído uniforme, 4.096² | — | 1,714 s | 2,055 s | — | 0,820–0,850 |
+| Lena, 2.048² | 78,6 ms | 78,6 ms | 164,5 ms | 0,993–1,006 | 0,464–0,493 |
+| Ruído 3.072², criação e leitura das células | 3,808 s | 3,559 s | — | 0,864–0,989 | — |
+
+As medianas medem o cálculo exato de H₀ e H₁ em Float64, em um núcleo e com as imagens já carregadas. Julia terminou primeiro em 18 dos 18 blocos contra FlashCubical. O menor lote comparativo durou 3,424 s. Na criação em 3.072², as alocações gerenciadas por chamada caíram de 469,7 para 375,8 MB e o pico residente individual passou de 1,76 para 1,31 GiB. [FlashCubical](https://arxiv.org/abs/2606.04801)
+
+Na criação seguida da leitura de todas as células, o pico residente individual passou de 1,42 para 1,25 GiB e as alocações acumuladas passaram de 1580,4 para 1674,3 MB por chamada. A leitura materializa os metadados solicitados por cada acesso.
+
+Julia e FlashCubical devolveram os mesmos extremos nas três imagens. Na maior, as duas revisões Julia também devolveram os mesmos 5.219.301 intervalos na mesma ordem e com as mesmas localizações. O maior pico de um grupo foi de 2,59 GiB. Cada grupo teve teto de 4 GiB, swap desativado e zero eventos de OOM.
+
+Passaram 6.030 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 6.030 em Julia 1.10.10. As duas suítes fizeram checagem de limites. Outras 384 comparações conferiram cortes, limiares e empates. Passaram também 1.536 verificações no TDAPersistenceDiagrams em Julia 1.12.5. A configuração desse pacote pulou os doctests. Foram lidos diagramas serializados pela revisão anterior, e o TDARipserer atualizado foi testado com a revisão anterior do TDAPersistenceDiagrams. [Amostras, receitas e verificações](2026-11-30-cubical-packed-location-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -855,6 +874,7 @@ Passaram 6.016 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 
 | TDARipserer.jl | `464f665` | Redução em lote de zigzag em grafos por floresta dinâmica |
 | TDARipserer.jl | `29dbc78` | Poda dual após a varredura primal em imagens 2D |
 | TDARipserer.jl | `be65cc8` | Vínculos duais compactos e ordenação radix para imagens 2D |
+| TDARipserer.jl | `2767625` | Codificação compacta das localizações cúbicas 2D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
@@ -868,6 +888,7 @@ Passaram 6.016 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
 | TDAPersistenceDiagrams.jl | `4741ffb` | Seleção de colunas de custo no Wasserstein W₂ desbalanceado |
 | TDAPersistenceDiagrams.jl | `1d0dd72` | Transporte inteiro em diagramas com intervalos repetidos no Wasserstein W₂ |
+| TDAPersistenceDiagrams.jl | `a04e001` | Suporte interno a metadados materializados sob demanda |
 | TDAPersistenceDiagrams.jl | `b462163` | Reuso de pares e limites certificados para o bottleneck exato |
 | TDAPersistenceDiagrams.jl | `1c1ed79` | Eventos de grade em curvas de Betti e paisagens |
 | TDAPersistenceDiagrams.jl | `d67f55a`, `cb5e152`, `ef80461` | Reuso de gaussianas, seleção por ocupação das janelas e compatibilidade de callbacks |
