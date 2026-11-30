@@ -689,6 +689,24 @@ Em 240³, as alocações Julia por chamada passaram de 2.677,4 MB para 2.629,5 M
 
 Os extremos dos 5.064.351 intervalos de 240³ coincidiram com o FlashCubical. As revisões Julia também produziram a mesma ordem de intervalos e as mesmas localizações nos três volumes. Os testes cúbicos passaram 6.011 verificações em cada versão de Julia (1.10.10 e 1.12.5). O novo teste de regressão cobre cancelamentos em F₂ com pivôs livres e ocupados. [Amostras, fontes, hashes e testes](2026-11-30-cubical-initial-pivots-results.jsonl)
 
+## Cofacetas compactas em Rips até H₃ com 2.048 vértices
+
+Para grafos colapsados com 1.025 a 2.048 vértices e índices de 64 ou 128 bits, a redução pode construir as vizinhanças compactas a partir das arestas armazenadas. O limiar nessa faixa é de 16 entradas CSC por vértice. O mesmo índice serve à enumeração de cofacetas nas dimensões intermediárias e à detecção de pares aparentes na dimensão terminal. A escolha ocorre depois do colapso adaptativo.
+
+Os tempos incluem a persistência exata de H₀ a H₃ sobre F₂ a partir da mesma matriz de distâncias Float32 já carregada. Julia inclui o colapso adaptativo com `passes=:auto`. Cada comparação percorreu as seis ordens dos três processos, todos presos ao mesmo núcleo lógico de desempenho. O lote mais curto das comparações entre pacotes durou 2,356 s. [Perseus 6.1.0](https://github.com/viditnanda/perseus) · [giotto-ph 0.2.4](https://arxiv.org/abs/2107.05412)
+
+| Entrada | Julia anterior | Julia otimizado | Perseus | IC 95% atual/anterior | IC 95% atual/Perseus |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| S³, 1.152 pontos | 0,744 s | 0,590 s | 1,066 s | 0,770–0,818 | 0,541–0,561 |
+| Elipsoide, 1.280 pontos | 0,405 s | 0,341 s | 0,687 s | 0,816–0,899 | 0,493–0,522 |
+| S³, 1.536 pontos | 0,822 s | 0,712 s | 1,370 s | 0,837–0,888 | 0,514–0,531 |
+| Elipsoide, 1.792 pontos | 0,769 s | 0,686 s | 1,349 s | 0,853–0,909 | 0,470–0,510 |
+| Elipsoide, 2.048 pontos | 0,644 s | 0,609 s | 1,253 s | 0,911–0,965 | 0,472–0,504 |
+
+Julia venceu 30 de 30 blocos contra a revisão anterior e 30 de 30 contra o Perseus. No elipsoide de 2.048 pontos, as alocações gerenciadas por chamada passaram de 87,6 para 85,0 MB. Na segunda rodada do elipsoide de 1.280 pontos, Julia levou 0,320 s ante 10,291 s do giotto-ph com colapso e venceu os seis blocos. A razão pareada foi 0,031 (IC 0,030–0,032). O ensaio exploratório do giotto-ph com colapso desativado foi interrompido depois de 132 s de processo, durante o aquecimento.
+
+Os barcodes coincidiram exatamente, incluindo 3.661 intervalos no maior elipsoide. As duas revisões Julia também preservaram os grafos colapsados ponderados e as localizações ordenadas. Os testes passaram 14.940 verificações de backends rápidos com checagem de limites em Julia 1.12.5 e 679 verificações direcionadas em Julia 1.10.10. No perfil isolado do colapso de 1.792 pontos, a busca pelo grau para onde deslocar a aresta apareceu em 3.188 de 7.153 amostras. Retirar a verificação inicial por palavras da vizinhança levou o colapso de 0,506 s para 0,608 s, com o mesmo grafo colapsado. [Amostras, hashes, perfis e testes](2026-11-30-rips-wide-cofacets-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -730,6 +748,7 @@ Os extremos dos 5.064.351 intervalos de 240³ coincidiram com o FlashCubical. As
 | TDARipserer.jl | `d74db16` | Redução cúbica esparsa acima do limite dos ranks compactados |
 | TDARipserer.jl | `6517367` | Reuso do mapa cúbico para ordenar os graus |
 | TDARipserer.jl | `32e81fb` | Registro direto de pivôs livres na redução cúbica de H₁ |
+| TDARipserer.jl | `27071fc` | Vizinhanças compactas em grafos Rips colapsados com até 2.048 vértices |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
