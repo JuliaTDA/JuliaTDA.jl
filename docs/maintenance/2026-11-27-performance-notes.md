@@ -613,6 +613,31 @@ As suítes de Alpha e símplices passaram 1.521 verificações em Julia 1.12.5 e
 
 Em um piloto separado com 114.688 pontos, DioDe 1.2.2 e Dionysus 2.2.3 levaram 7,15 s de mediana em três chamadas. A construção de Alpha levou 4,74 s e a redução com `clearing` levou 2,41 s. Os extremos coincidiram exatamente após arredondar os raios quadrados do Julia para `Float32` e suprimir os intervalos de duração zero dessa representação. [DioDe](https://github.com/mrzv/diode) · [API do Dionysus](https://mrzv.org/software/dionysus2/API.html)
 
+## Persistência cúbica em volumes suaves de até 320³
+
+| Volume Float64 | Julia anterior | Julia com redirecionamentos compactos | FlashCubical 0.1.0 | Alocações Julia anterior → compactado | IC 95% Julia compactado/anterior |
+|---|---:|---:|---:|---:|---:|
+| 256³ | 1,980 s | **1,936 s** | 2,301 s | 1.268,2 MB → 1.268,2 MB | 0,957–0,999 |
+| 272³ | 2,024 s | **1,975 s** | 2,331 s | 1.599,7 MB → 1.439,6 MB | 0,914–1,024 |
+| 288³ | 2,580 s | **2,427 s** | 2,954 s | 1.896,2 MB → 1.706,1 MB | 0,917–0,980 |
+| 320³ | 3,547 s | **3,376 s** | 3,995 s | 2.651,1 MB → 2.390,2 MB | 0,911–0,974 |
+
+Os quadrados usam três bits para a direção do par aparente. O novo formato usa um bit livre do vínculo para estender de 26 para 27 bits o identificador temporário de redirecionamento. Isso mantém os graus e os vínculos no mesmo vetor de palavras até 2²⁸ − 3 células no mapa. Em 320³, o mapa tem 260.917.119 células e a mudança evitou alocar 260,9 MB por chamada. O volume de 256³ serve de controle para o limite anterior de codificação. Em 272³, o intervalo de confiança pareado da latência entre revisões incluiu 1.
+
+A primeira tabela usa seis blocos por volume, em um núcleo lógico de desempenho por comparação, com processos aquecidos e dados já carregados. O menor lote durou 1,835 s. Julia venceu o FlashCubical em 24 de 24 blocos. Os extremos em H₀–H₂ sobre F₂ foram idênticos aos do FlashCubical, com a mesma ordem e as mesmas localizações entre revisões Julia. Em 288³, outros cinco controles com limiares e cortes de persistência coincidiram com o oráculo do FlashCubical. [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+### Buffer de contatos das florestas
+
+| Volume Float64 | Julia com redirecionamentos compactos | Julia com buffer maior | FlashCubical 0.1.0 | IC 95% Julia buffer maior/compactado |
+|---|---:|---:|---:|---:|
+| 256³ | 1,953 s | **1,789 s** | — | 0,892–0,939 |
+| 288³ | 2,353 s | **2,136 s** | 2,791 s | 0,898–0,939 |
+| 320³ | 3,372 s | **3,246 s** | 4,023 s | 0,891–0,992 |
+
+As florestas podem armazenar os contatos durante a contagem de graus e usá-los para montar os grupos ordenados. Em 288³, a floresta primal tinha 2.206.804 contatos e a dual 1.658.539. Aumentar o teto de 8 para 32 MiB permite conservar essas duas listas e evita a varredura adicional. A escolha continua condicionada ao número de raízes locais e à quantidade de graus. O agrupamento em duas varreduras atende aos casos que ultrapassam o buffer.
+
+A segunda tabela compara os dois commits Julia na mesma máquina, com seis blocos por volume e lotes de ao menos 1,739 s. Em 288³, as alocações gerenciadas por chamada passaram de 1.706,1 para 1.745,8 MB. Em 320³, passaram de 2.390,2 para 2.464,7 MB. A redução completa e suas localizações coincidiram entre revisões. O perfil anterior de 288³ teve 6.021 de 15.418 amostras nas florestas e 3.962 na preparação dos ranks. A suíte direcionada de cúbica passou 2.179 verificações em Julia 1.10.10 e 1.12.5. Os testes do buffer passaram seis verificações em cada versão. A rodada em 1.12.5 ativou a checagem de limites. [Amostras, sementes, assinaturas, testes e perfil](2026-11-30-cubical-wide-redirects-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -650,6 +675,7 @@ Em um piloto separado com 114.688 pontos, DioDe 1.2.2 e Dionysus 2.2.3 levaram 7
 | TDARipserer.jl | `7f252dd` | Índices nativos de tetraedros na redução dual terminal de Alpha 3D |
 | TDARipserer.jl | `d5871f1` | Redução binária de H₁ em Alpha com índices de linha ordenados |
 | TDARipserer.jl | `4a3d701` | Ordenação de triângulos por prefixos e decodificação larga de tetraedros |
+| TDARipserer.jl | `ea5393d`, `a89fa18` | Redirecionamentos compactos mais largos e reuso dos contatos das florestas |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
