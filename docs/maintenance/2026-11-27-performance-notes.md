@@ -507,6 +507,21 @@ O primeiro byte da chave seleciona um de 256 grupos. Os três bytes inferiores o
 
 Os extremos coincidiram com o FlashCubical em cada entrada. As revisões Julia também preservaram a ordem e as localizações. Em 216³, cinco combinações de limiar, persistência mínima e dimensão coincidiram com o FlashCubical com verificação de limites ativada em Julia. As suítes direcionadas passaram 6.031 verificações em Julia 1.12.5 e 6.033 em Julia 1.10.10. [Amostras, sementes, controles e testes](2026-11-30-cubical-compact-redirects-results.jsonl)
 
+## Enumeração ativa de triângulos no RedZeD
+
+| Distâncias preparadas, H₀–H₁ | Intervalos | Julia anterior | Julia otimizado | RedZeD C++ 0.1.1 | Blocos a favor de Julia | IC 95% da razão Julia/C++ |
+|---|---:|---:|---:|---:|---:|---:|
+| Dragon, 2.000 pontos | 2.576 | 168,5 ms | **81,6 ms** | 107,1 ms | 6/6 | 0,716–0,823 |
+| O(3), 3.072 pontos | 7.469 | 0,738 s | 0,468 s | 0,474 s | 4/6 | 0,973–1,010 |
+| Toro, 4.096 pontos | 5.234 | 2,288 s | **1,365 s** | 1,399 s | 6/6 | 0,948–0,988 |
+| Toro elíptico, 5.632 pontos | 7.220 | 10,702 s | 6,690 s | 6,736 s | 3/6 | 0,850–1,049 |
+
+O commit `bec20e0` mantém no grafo de H₁ apenas as arestas que aparecem antes da atual. Cada vizinho comum identifica um triângulo cujo último lado é a aresta atual, inclusive quando há empates de distância. Cada candidato guarda até dois lados ativos em um vetor de tamanho fixo, e um triângulo disponível sem outros lados ativos elimina o intervalo de comprimento zero antes de inseri-lo nas tabelas. O cálculo do raio de cone encerra a busca de um vértice quando encontra uma distância que já alcança o limite corrente. Grupos de até 32 arestas são ordenados nos próprios vetores de graus e vértices, preservando o desempate por índices. [Artigo do RedZeD](https://arxiv.org/abs/2606.06310) · [Distribuição C++](https://pypi.org/project/redzed-tda/0.1.1/)
+
+Cada série usou processos aquecidos e as seis ordens possíveis das implementações em um núcleo. O menor lote da tabela acumulou 1,950 s. As duas implementações leram as mesmas distâncias já carregadas, representáveis exatamente em `Float32` e armazenadas em `Float64`, para acompanhar a precisão interna do RedZeD C++. Todas as chamadas verificaram a assinatura dos intervalos. As revisões Julia também coincidiram na ordem e nas localizações, inclusive no controle do toro de 4.096 pontos com os valores originais em `Float64`.
+
+As suítes direcionadas passaram 4.042 verificações em Julia 1.12.5 com verificação de limites e 3.914 em Julia 1.10.10. As amostras incluem pilotos, ablações e repetições do O(3) e do toro de 4.096 pontos. [Amostras, sementes, perfis e testes](2026-11-30-redzed-active-edges-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -538,6 +553,7 @@ Os extremos coincidiram com o FlashCubical em cada entrada. As revisões Julia t
 | TDARipserer.jl | `d9e7a2b` | Redução cúbica por dependências em volumes maiores e seleção adaptativa de colunas |
 | TDARipserer.jl | `0a353c5` | Ordenação exata por prefixos, reuso de vetores das florestas e índices de H₁ de largura completa |
 | TDARipserer.jl | `93660e9` | Redirecionamentos compactos de H₁, expansão vetorizada do cubemap e ordenação dos graus |
+| TDARipserer.jl | `bec20e0` | Enumeração de triângulos por ordem das arestas e preparação exata do RedZeD |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
