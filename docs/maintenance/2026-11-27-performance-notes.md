@@ -458,6 +458,22 @@ Em 176³, Julia ficou à frente do FlashCubical em cinco dos seis blocos. O inte
 
 O menor bloco da tabela durou 1,064 s. Os extremos dos intervalos coincidiram com o FlashCubical, e as revisões Julia preservaram também a ordem e as localizações. Dez controles com limiares, cortes de persistência e dimensões diferentes produziram a mesma saída localizada entre revisões. As suítes direcionadas passaram 6.010 verificações em Julia 1.12.5 e 6.012 em Julia 1.10.10. [Amostras, sementes, assinaturas e testes](2026-11-30-cubical-large-smooth-results.jsonl) · [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
 
+## Betti bigraduado com ciclos livres
+
+| Entrada, bifiltração já preparada | Símplices | Julia anterior | Julia otimizado | multipers 2.6.1 + mpfree |
+|---|---:|---:|---:|---:|
+| H₁, toro com 9.216 faces triangulares anexadas | 50.688 | 774,59 ms | **9,41 ms** | 46,38 ms |
+| H₁, 4.096 ciclos disjuntos | 57.344 | 417,24 ms | **10,73 ms** | 35,26 ms |
+| H₁, 20.000 ciclos disjuntos | 320.000 | — | **87,52 ms** | 240,13 ms |
+| H₂, 2.048 cascas tetraédricas disjuntas | 28.672 | 18,71 ms | **3,89 ms** | 12,03 ms |
+| H₂, casca elipsoidal com 180 pontos | 350.570 | 249,49 ms | **222,48 ms** | 911,62 ms |
+
+O commit `4fb21d6` agrupa as cadeias por graus inteiros da grade e usa chaves inteiras para localizar faces quando os rótulos de vértices cabem nelas. A varredura percorre as fatias onde as cadeias mudam e preenche a grade solicitada. Quando a matriz de fronteiras superiores fica vazia, os espaços de ciclos dos dois vizinhos se intersectam no canto do quadrado de Koszul. A primeira tabela é a diferença mista da função de Hilbert, e as outras duas são zero. Em H₁, a união de componentes calcula a dimensão dos espaços de ciclos. Nos demais graus, basta calcular o rank das fronteiras inferiores. No toro com faces, a contração elimina as 9.216 fronteiras superiores e habilita esse caminho.
+
+As alocações por chamada no toro com faces caíram de 1.456 para 9,96 MB. Na casca elipsoidal subiram de 121,04 para 136,41 MB. A casca com 195.532 símplices na grade mais fina de 73 × 61 passou de 127,32 para 104,69 ms, ante 429,49 ms do mpfree. Esse controle usou `max_grid=100_000` para admitir os 4.453 pontos da grade. A fila de pivôs em heap teve efeito inconclusivo sobre o tempo nas duas comparações diretas.
+
+As três tabelas inteiras coincidiram com o mpfree em todas as chamadas. Cada lote acumulou pelo menos 820 ms por implementação em um núcleo. As suítes passaram 176 verificações em Julia 1.10.10 e 1.12.5 e outras 680 verificações compararam a saída com a revisão anterior e a função de Hilbert. [Amostras, sementes, testes e perfis](2026-11-30-bigraded-free-cycles-results.jsonl) · [Algoritmos de apresentação mínima e Betti bigraduado](https://doi.org/10.1137/20M1388425)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -494,6 +510,7 @@ O menor bloco da tabela durou 1,064 s. Os extremos dos intervalos coincidiram co
 | JuliaTDA.jl | `4ebbd52`, `5927a47` | Bases de Koszul compartilhadas e orientação de grades alongadas |
 | JuliaTDA.jl | `228affe` | Fila de pivôs e poda de fronteiras repetidas em Betti bigraduado |
 | JuliaTDA.jl | `f58b1c4`, `fc0e714` | Fronteiras esparsas de Koszul e construção direta de bifiltrações de function-Rips |
+| JuliaTDA.jl | `4fb21d6` | Betti de ciclos livres e varredura Koszul em graus amostrados |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
