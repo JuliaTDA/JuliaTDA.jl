@@ -172,6 +172,15 @@ O Zigzag em `9296e8e` conserva os pivôs do prefixo de fronteiras até a primeir
 
 O Vineyard em `480947a` mantém uma árvore de cruzamentos candidatos, reaproveita o vetor de pivôs e interpola apenas os valores usados nos nós das trajetórias alteradas. O conjunto independente de 700 células confirmou em seis blocos a mesma fatoração, os mesmos pares, IDs e nós, os mesmos cruzamentos em ordem e as mesmas 1.468 somas de colunas. A versão com reuso e varredura completa levou 4,306 s. Na versão com árvore, o intervalo de 95% da razão pareada contra a base foi de 0,090 a 0,100. Um controle de 2.880 células com atualizações sem cruzamentos levou 129,1 ms na base e 129,9 ms na versão atual, com a razão pareada compatível com 1. O teste de integração passou 5.329 verificações de Alpha, Zigzag e Vineyard em Julia 1.12.5. [Amostras, testes e razões pareadas](2026-11-29-zigzag-vineyard-results.jsonl)
 
+## Alpha em grades cartesianas diádicas
+
+| Entrada | Julia anterior | Julia com graus diretos | GUDHI safe 3.13.0 | Menor lote |
+|---|---:|---:|---:|---:|
+| Grade 25³, 15.625 pontos | 765,21 ms | **632,80 ms** | 448,46 ms | 788 ms |
+| Grade embaralhada 32³, 32.768 pontos | 2,679 s | **2,407 s** | 1,673 s | 1,607 s |
+
+Alpha em `b6bc1cd` certifica grades diádicas regulares e calcula os graus a partir dos eixos que variam em cada simplex. A triangulação do Qhull, todos os graus e a ordem das localizações coincidiram entre as revisões. Os graus dos intervalos coincidiram com os do GUDHI após a conversão para a escala comum. A versão com graus diretos venceu os seis blocos de cada grade e alocou 92,24 MB ante 101,54 MB em 25³. O GUDHI segue à frente nas duas grades. Os controles planar e uniforme produziram os mesmos resultados, com latência inconclusiva devido à variação entre blocos. As suítes de Alpha passaram 143 verificações em Julia 1.12.5 e 1.10.10. [Amostras, hashes e testes](2026-11-29-alpha-dyadic-cartesian-results.jsonl)
+
 ## Betti bigraduado em bifiltrações maiores
 
 | Grau e entrada | Julia anterior | Julia desta rodada | multipers 2.6.1 + mpfree | Menor lote |
@@ -203,6 +212,7 @@ Cada medição fez seis blocos com ordem contrabalanceada, a partir da mesma bif
 | TDARipserer.jl | `40b4ad5`, `259dc96` | Triangulação Alpha planar, passes de graus combinados e adjacência CSC direta |
 | TDARipserer.jl | `9296e8e`, `480947a` | Pivôs e históricos reutilizados em Zigzag e árvore de cruzamentos em Vineyard |
 | TDARipserer.jl | `c69bcd7` | Cálculo do raio padrão de Alpha com cantos observados |
+| TDARipserer.jl | `b6bc1cd` | Graus diretos exatos nas grades cartesianas diádicas |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
