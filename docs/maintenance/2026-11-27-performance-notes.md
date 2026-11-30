@@ -845,6 +845,22 @@ Passaram 189 verificações direcionadas em Julia 1.12.5 e as mesmas verificaç�
 
 O lançador de benchmarks agora verifica um teto padrão de 2 GiB para a árvore inteira, exige 12 GiB de RAM disponível e limita a execução a um grupo por vez. O mesmo grupo abrange a geração dos dados e a comparação dos resultados quando a receita inteira passa pelo lançador. [Lançador e instruções](../../benchmarks/performance/README.md)
 
+## Ordenação radix dos intervalos cúbicos 3D
+
+Para vetores com pelo menos 65.536 pares e dentro da capacidade dos deslocamentos Int32, o backend por ranks monta chaves de 64 bits com um prefixo monotônico da duração em Float64 e o índice original do par. As passadas estáveis por radix ordenam os prefixos. Empates no prefixo são resolvidos pela duração completa e pela posição original do par. A duração é calculada a partir dos graus já disponíveis, o que evita um vetor separado de durações no caminho radix.
+
+| Ordenação de H₀ a H₂ | Pares | Julia anterior | Com radix | Alocações por chamada | IC 95% atual/anterior |
+|---|---:|---:|---:|---:|---:|
+| Uniforme Float64, 96³ | 321.394 | 13,07 ms | 4,69 ms | 7,71 → 5,44 MB | 0,358–0,368 |
+| Float32 com empates, 78 × 94 × 82 | 217.824 | 6,27 ms | 2,89 ms | 5,23 → 3,70 MB | 0,451–0,465 |
+| Pares uniformes expandidos | 2.571.152 | 132,24 ms | 89,82 ms | 61,71 → 41,58 MB | 0,672–0,683 |
+
+As medianas cobrem a ordenação de registros já reduzidos, com um núcleo e seis blocos de ordem alternada por entrada. O menor bloco de ordenação durou 3,45 s. A entrada expandida repete os registros uniformes em oito faixas de graus. O radix venceu os 18 blocos e produziu exatamente a mesma ordem de índices que `sortperm`. [Amostras, código de verificação e hashes](2026-11-30-cubical-persistence-order-results.jsonl)
+
+A etapa que ordena os pares e constrói os intervalos passou de 19,98 para 11,87 ms no uniforme e de 9,95 para 6,69 ms no volume com empates. Os intervalos pareados de 95% foram 0,586–0,598 e 0,633–0,690. O menor bloco de montagem durou 3,34 s. Os extremos, as células e os graus das células coincidiram em todas as posições nas duas entradas.
+
+Passaram 192 verificações em Julia 1.12.5 e 192 em Julia 1.10.10, ambas com checagem de limites. Os testes cobrem o limiar de 65.536 registros, os empates e as durações infinitas por intervalos essenciais ou estouro aritmético. A extração dos pares, os benchmarks e os testes rodaram um grupo por vez, com teto de 1 GiB e swap desativado. O maior pico foi de 0,68 GiB e nenhum grupo registrou evento de OOM.
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -894,6 +910,7 @@ O lançador de benchmarks agora verifica um teto padrão de 2 GiB para a árvore
 | TDARipserer.jl | `be65cc8` | Vínculos duais compactos e ordenação radix para imagens 2D |
 | TDARipserer.jl | `2767625` | Codificação compacta das localizações cúbicas 2D |
 | TDARipserer.jl | `3ae8073` | Codificação compacta das localizações cúbicas 3D no backend de ranks |
+| TDARipserer.jl | `6e42d39` | Ordenação radix estável das durações cúbicas 3D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `5595430` | Lançador de benchmarks com limite de RAM para a árvore inteira |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |

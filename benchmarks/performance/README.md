@@ -1546,6 +1546,20 @@ alternated the candidate and FlashCubical across two blocks. Verify the
 same sorted endpoints across all arms and the same ordered cell locations
 between Julia revisions. [Pilot code, fixture seed, and samples](../../docs/maintenance/2026-11-30-cubical-volume-locations-pilot.jsonl)
 
+#### Radix ordering of 3D cubical interval durations
+
+Capture the ranked cell pairs after reduction on uniform 96³ Float64 data
+and a 78 × 94 × 82 Float32 volume with 1,025 grades. The expanded ordering
+fixture repeats the uniform rank records across eight disjoint grade ranges.
+Time the order of H₀ through H₂ from the captured records in six alternating
+blocks on logical CPU 8. The second measurement on the two volume fixtures
+also builds the located intervals from the sorted records.
+
+Check each order against `sortperm` of the original Float64 durations.
+Compare the endpoints and graded birth and death cells at every position
+in the materialized diagrams. Each worker runs in a separate group with a
+1 GiB memory limit. [Fixtures, verification code, and raw samples](../../docs/maintenance/2026-11-30-cubical-persistence-order-results.jsonl)
+
 #### Streaming cubical columns and reusing serial forest buffers
 
 Compare TDARipserer `910d662` and `66c8bd2` on Julia 1.12.5 with one
