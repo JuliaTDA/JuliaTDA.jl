@@ -877,6 +877,23 @@ O GUDHI 3.13.0 usou lotes de 256 intervalos no Bonsai e 1.024 no controle. Os te
 
 Passaram 61 verificações de imagens em Julia 1.12.5 e 61 em Julia 1.10.10, 160 comparações aleatórias com o caminho genérico e 176 verificações do vetorizador MLJ. Cada execução teve teto de 1 GiB e swap desativado. O maior pico foi de 0,68 GiB na extração dos intervalos do Bonsai, e o maior pico entre os grupos de benchmark foi de 0,53 GiB. Nenhum grupo registrou OOM. [Resultados, código de verificação e hashes](2026-11-30-persistence-image-integer-grid-results.jsonl)
 
+## Alpha cartesiano com espaçamentos variáveis em 3D
+
+`triangulation=:cartesian` atende grades completas com espaçamentos constantes decimais ou variáveis por eixo. Na triangulação de Freudenthal, cada simplex contém os extremos de uma diagonal de sua menor face retangular. A esfera com essa diagonal como diâmetro é vazia porque os níveis da grade são adjacentes. Os graus usam os espaçamentos daquela face. A certificação da grade diádica agora verifica os eixos ordenados e reaproveita as oito combinações de graus desse caso. [Triangulação de Freudenthal](https://www.geometrie.tugraz.at/kerber/kerber_papers/ek_dccsr_11.pdf)
+
+| Grade embaralhada | Intervalos | Julia cartesiano | Julia Qhull | GUDHI 3.13.0 `safe` |
+|---|---:|---:|---:|---:|
+| Espaçamento fixo fora das potências de dois, 29.400 pontos | 111.953 | **0,265 s** | 1,507 s | 1,221 s |
+| Espaçamentos decimais variáveis, 50.184 pontos | 192.659 | **0,432 s** | — | 8,250 s |
+
+Os tempos incluem construir a filtração e calcular H₀ a H₂ em F₂ a partir dos pontos já carregados. O corte de persistência foi 10⁻¹⁰ na escala de diâmetro. Cada implementação teve seis blocos próprios, com pelo menos 4,37 s por bloco na rodada. As duas variantes Julia na tabela usaram `--heap-size-hint=700M`. Os extremos coincidiram exatamente na primeira grade, e a diferença máxima em relação ao GUDHI na segunda foi 1,73 × 10⁻¹⁴. [Precisão de Alpha no GUDHI](https://gudhi.inria.fr/python/latest/delaunay_complex_user.html#remarks-about-the-alphacomplex-and-the-delaunaycechcomplex)
+
+Com `--heap-size-hint=480M`, as medianas do caminho cartesiano foram 0,999 s e 1,548 s nas grades de 29.400 e 50.184 pontos. Na primeira, Qhull levou 2,477 s com o mesmo ajuste. O controle diádico de 25.984 pontos passou de 0,753 para 0,757 s, com graus, adjacência e intervalos localizados idênticos entre revisões.
+
+Passaram 249 verificações de Alpha em cada versão, Julia 1.12.5 e 1.10.10, com checagem de limites. Outras 379.080 verificações em 120 grades compararam os graus com `BigFloat` e conferiram a ordem das faces, inclusive em escalas que produziriam estouro ou subfluxo no quadrado da distância.
+
+O cgroup encerrou uma tentativa inicial com Julia e GUDHI residentes juntos ao atingir o teto de 1 GiB. Todas as medições da tabela e os controles finais foram feitos com um processo de cálculo por grupo, com teto de 1 GiB e swap desativado. O maior pico entre os grupos de benchmark foi de 0,67 GiB. Incluindo os testes, foi de 0,71 GiB. Os grupos das medições finais tiveram zero eventos de OOM. [Dados brutos, limites, testes e hashes](2026-11-30-alpha-rectilinear-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -927,6 +944,7 @@ Passaram 61 verificações de imagens em Julia 1.12.5 e 61 em Julia 1.10.10, 160
 | TDARipserer.jl | `2767625` | Codificação compacta das localizações cúbicas 2D |
 | TDARipserer.jl | `3ae8073` | Codificação compacta das localizações cúbicas 3D no backend de ranks |
 | TDARipserer.jl | `6e42d39` | Ordenação radix estável das durações cúbicas 3D |
+| TDARipserer.jl | `2cc2f4b` | Triangulação cartesiana de Alpha em grades completas com espaçamentos variáveis |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `5595430` | Lançador de benchmarks com limite de RAM para a árvore inteira |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |

@@ -1691,6 +1691,24 @@ GUDHI 3.13.0 in safe mode with diameters and F₂. Compare its endpoints
 with relative tolerance `1e-6` and absolute tolerance `1e-8`, including
 essential classes. Alternate the two Julia arms for six blocks on the grid.
 
+### Cartesian Alpha on nonuniform 3D grids
+
+Use the shuffled 35 × 30 × 28 grid with fixed non-power-of-two spacings
+and the independent 41 × 36 × 34 grid with varying decimal gaps. Compute
+H₀ through H₂ in F₂ with `ripserer(Alpha, points; triangulation=:cartesian,
+threshold=Inf, dim_max=2, cutoff=1e-10)`. The first grid also exercises
+Julia's default Qhull path on the same points.
+
+Use GUDHI 3.13.0 with `precision="safe"` and unsquared circumradii. Set
+its persistence cutoff to `5e-11` before converting endpoints to Julia's
+circumdiameter scale. Check the interval multiset in each dimension and
+record the errors against the Cartesian grades. Run six blocks per arm
+on CPU 8 with one computation worker per 1 GiB process group. Julia uses
+one thread. The recorded Julia runs use `--heap-size-hint=700M` for the main
+comparison and `480M` for the lower-memory series and the dyadic control.
+The control checks all simplex grades, adjacency, and ordered intervals with
+their locations between Julia revisions. [Fixture generation and raw samples](../../docs/maintenance/2026-11-30-alpha-rectilinear-results.jsonl)
+
 ## Unrestricted ToMATo clustering
 
 Use GUDHI 3.13.0 and ToMATo `0667953` with the same in-memory undirected
