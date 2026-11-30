@@ -1,6 +1,6 @@
 # Otimizações e benchmarks do JuliaTDA em novembro de 2026
 
-A campanha de 26 a 29 de novembro melhorou a persistência exata em nuvens de pontos, imagens e volumes, o matching de diagramas e o agrupamento no Mapper e no ToMATo. Os maiores testes incluíram Mapper, DBSCAN e ToMATo com 1.048.576 pontos ou vértices, Rips até H₃ com 12.288 pontos, persistência cúbica em 256³ voxels e matching Wasserstein W₁ com até 393.216 intervalos em um dos diagramas. [Roadmap de desempenho](../../PERFORMANCE_ROADMAP.md) · [Como reproduzir os benchmarks](../../benchmarks/performance/README.md)
+A campanha de 26 a 30 de novembro melhorou a persistência exata em nuvens de pontos, imagens e volumes, o matching de diagramas e o agrupamento no Mapper e no ToMATo. Os maiores testes incluíram Mapper, DBSCAN e ToMATo com 1.048.576 pontos ou vértices, Rips até H₃ com 12.288 pontos, persistência cúbica em 256³ voxels e matching Wasserstein W₁ com até 393.216 intervalos em um dos diagramas. [Roadmap de desempenho](../../PERFORMANCE_ROADMAP.md) · [Como reproduzir os benchmarks](../../benchmarks/performance/README.md)
 
 ## Resultados das mudanças integradas
 
@@ -474,6 +474,23 @@ As alocações por chamada no toro com faces caíram de 1.456 para 9,96 MB. Na c
 
 As três tabelas inteiras coincidiram com o mpfree em todas as chamadas. Cada lote acumulou pelo menos 820 ms por implementação em um núcleo. As suítes passaram 176 verificações em Julia 1.10.10 e 1.12.5 e outras 680 verificações compararam a saída com a revisão anterior e a função de Hilbert. [Amostras, sementes, testes e perfis](2026-11-30-bigraded-free-cycles-results.jsonl) · [Algoritmos de apresentação mínima e Betti bigraduado](https://doi.org/10.1137/20M1388425)
 
+## Ordenação de graus e índices largos na persistência cúbica
+
+| Volume Float64, H₀–H₂ em um núcleo | Intervalos | Julia anterior | Julia otimizado | FlashCubical 0.1.0 | Blocos a favor de Julia contra FlashCubical |
+|---|---:|---:|---:|---:|---:|
+| Suave 196³ | 387 | 1,083 s | **0,912 s** | 1,012 s | 8/8 |
+| Suave 203³ | 346 | 1,038 s | **0,898 s** | 0,993 s | 6/6 |
+| Suave 216³ | 1.328 | 2,361 s | 1,271 s | **1,222 s** | 0/6 |
+| Uniforme 168³ | 1.731.242 | 4,518 s | 4,404 s | 5,419 s | 6/6 |
+
+As medianas usam processos aquecidos e o mesmo volume preparado por bloco, com pelo menos 2,430 s cronometrados por implementação e bloco. Em 196³ e 168³, a medição usou a variante com a ordenação e as florestas novas, antes da mudança de índices de H₁. Em 203³ e 216³, a medição usou o commit `0a353c5` completo. Os intervalos de 95% das razões pareadas Julia/FlashCubical foram 0,873–0,926, 0,875–0,933 e 1,016–1,083 nos três volumes suaves, respectivamente. No controle uniforme, o intervalo de 95% entre as revisões Julia incluiu 1, e as alocações gerenciadas passaram de 876,9 para 858,2 MB por chamada.
+
+A preparação dos ranks usa prefixos monotônicos de 32 bits, ordena cada grupo com radix e desempata com os graus originais e a ordem das células. Em 203³, a etapa isolada caiu de 338 para 300 ms e produziu os mesmos ranks e graus. As florestas seriais compartilham o vetor de pais e reutilizam os contatos contados na primeira varredura quando eles cabem em um buffer limitado.
+
+No volume de 216³, o mapa tem 80.062.991 células. Os identificadores temporários de H₁ podem ultrapassar os 26 bits reservados aos graus, mesmo quando os ranks finais cabem nesse campo. A redução esparsa separa os bytes de ligação nesses volumes e conserva os identificadores completos. Ela também permite mais redirecionamentos quando poucas linhas precisam ser retidas. Em 216³, o tempo caiu 46% em relação à revisão anterior e as alocações gerenciadas passaram de 803,2 para 901,7 MB por chamada. O FlashCubical ainda liderou os seis blocos nesse tamanho.
+
+Os extremos coincidiram com o FlashCubical em todos os casos da tabela. Para a filtração completa, as revisões Julia também preservaram a ordem e as localizações. Em 216³, três controles com limiar finito e dois sem limiar coincidiram com a referência independente do FlashCubical, com verificação de limites ativada em Julia. As suítes direcionadas passaram 6.025 verificações em Julia 1.12.5 e 6.027 em Julia 1.10.10. [Amostras, sementes, controles e testes](2026-11-30-cubical-arithmetic-ranks-results.jsonl) · [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -503,6 +520,7 @@ As três tabelas inteiras coincidiram com o mpfree em todas as chamadas. Cada lo
 | TDARipserer.jl | `2b3c798` | Índice de cofacetas e redução dual de Alpha com `Int128` |
 | TDARipserer.jl | `3b2de3a` | Codificação e decodificação de tetraedros com índices `Int64` grandes |
 | TDARipserer.jl | `d9e7a2b` | Redução cúbica por dependências em volumes maiores e seleção adaptativa de colunas |
+| TDARipserer.jl | `0a353c5` | Ordenação exata por prefixos, reuso de vetores das florestas e índices de H₁ de largura completa |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
