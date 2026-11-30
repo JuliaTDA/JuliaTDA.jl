@@ -215,13 +215,12 @@ generators/relations/syzygies, not pointwise topological Betti numbers.
 
 The three named outputs `beta0`, `beta1`, and `beta2` describe generators,
 relations, and relations among relations of the **H`dim` module**. In particular,
-`beta2` is not H₂. Inclusion-map ranks are computed over F₂ by Boolean/XOR
-elimination. The cumulative sum in both directions of `beta0.values -
+`beta2` is not H₂. Inclusion-map ranks are computed exactly over F₂ using component
+maps in H₀ and sparse boundary elimination in higher dimensions. The cumulative sum in both directions of `beta0.values -
 beta1.values + beta2.values` reconstructs the sampled Hilbert function.
 
 Grid/chain guards are those of [`hilbert_function`](@ref), with the workspace
-estimate multiplied by the number of grid positions because homology spaces are
-retained. Above the upper grid boundary the sampled module extends constantly;
+estimate conservatively multiplied by the number of grid positions. Above the upper grid boundary the sampled module extends constantly;
 no artificial death is inserted. Changing/coarsening the axes changes the
 sampled module and may omit intermediate features.
 """
@@ -230,20 +229,7 @@ function bigraded_betti(F::Bifiltration; scales, levels, dim::Integer=0, max_gri
     dim >= 0 || throw(ArgumentError("dim must be nonnegative"))
     x, y = _grid(scales, levels; max_grid=max_grid)
     _computation_limits(F,length(x)*length(y),max_chain,max_workspace;retain_grid=true)
-    H = [_homology(F, dim, (a, b)) for a in x, b in y]
-    emptyH = HomologySpace(falses(size(H[1].representatives, 1), 0),
-                           falses(size(H[1].representatives, 1), 0))
-    getH(i, j) = i < 1 || j < 1 ? emptyH : H[i, j]
-    b0, b1, b2 = (zeros(Int, length(x), length(y)) for _ in 1:3)
-    for i in eachindex(x), j in eachindex(y)
-        center, left, below, corner = H[i, j], getH(i-1, j), getH(i, j-1), getH(i-1, j-1)
-        D1 = hcat(_inclusion(left, center), _inclusion(below, center))
-        D2 = vcat(_inclusion(corner, left), _inclusion(corner, below))
-        r1, r2 = _rank(D1), _rank(D2)
-        b0[i,j] = _dimension(center) - r1
-        b1[i,j] = _dimension(left) + _dimension(below) - r1 - r2
-        b2[i,j] = _dimension(corner) - r2
-    end
+    b0, b1, b2 = dim == 0 ? _component_betti(F, x, y) : _sparse_betti(F, x, y, dim)
     return (beta0=GridInvariant(x,y,b0), beta1=GridInvariant(x,y,b1), beta2=GridInvariant(x,y,b2))
 end
 

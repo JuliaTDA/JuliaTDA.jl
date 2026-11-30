@@ -12,6 +12,7 @@ export Bifiltration, bifiltration, GridInvariant, hilbert_function,
 include("bifiltration.jl")
 include("linear_algebra.jl")
 include("invariants.jl")
+include("koszul.jl")
 include("measures.jl")
 
 end

@@ -1,0 +1,248 @@
+@inline function _join_components!(parents, sizes, u, v)
+    a, b = _component_root!(parents, u), _component_root!(parents, v)
+    a == b && return false
+    if sizes[a] < sizes[b]
+        a, b = b, a
+    end
+    parents[b] = a
+    sizes[a] += sizes[b]
+    return true
+end
+
+function _component_betti(F, scales, levels)
+    vertex_ids = _scale_order(F, 1)
+    edge_ids = _scale_order(F, 2)
+    labels = Dict(only(F.simplices[id]) => i for (i, id) in enumerate(vertex_ids))
+    endpoints = [NTuple{2,Int}(map(v -> labels[v], F.simplices[id])) for id in edge_ids]
+    vertex_grades, edge_grades = F.grades[vertex_ids], F.grades[edge_ids]
+    ns, nl = length(scales), length(levels)
+    n = length(vertex_ids)
+    beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
+
+    previous, current = zeros(Int, n, ns), zeros(Int, n, ns)
+    previous_dims, current_dims = zeros(Int, ns), zeros(Int, ns)
+    previous_merges, current_merges = zeros(Int, ns), zeros(Int, ns)
+    active = falses(n)
+    parents, sizes = Vector{Int}(undef, n), Vector{Int}(undef, n)
+    merged, merged_sizes = Vector{Int}(undef, 2n), Vector{Int}(undef, 2n)
+    incoming = zeros(Int, n)
+
+    @inbounds for (j, level) in enumerate(levels)
+        parents .= eachindex(parents)
+        fill!(sizes, 1)
+        fill!(active, false)
+        vertex = edge = 1
+        components = merges = 0
+        for (i, scale) in enumerate(scales)
+            new_vertex = false
+            while vertex <= n && vertex_grades[vertex][1] <= scale
+                if vertex_grades[vertex][2] <= level
+                    active[vertex] = true
+                    components += 1
+                    new_vertex = true
+                end
+                vertex += 1
+            end
+            while edge <= length(endpoints) && edge_grades[edge][1] <= scale
+                if edge_grades[edge][2] <= level
+                    u, v = endpoints[edge]
+                    joined = _join_components!(parents, sizes, u, v)
+                    components -= joined
+                    merges += joined
+                end
+                edge += 1
+            end
+            current_dims[i] = components
+            current_merges[i] = merges
+
+            # H₀ maps component labels to component labels. The first
+            # Koszul rank counts the center components hit by either map.
+            # The second is the incidence rank of a bipartite graph on
+            # the left and below components, with an edge per corner component.
+            count_incoming = i == 1 || new_vertex
+            left_dim = i > 1 ? current_dims[i - 1] : 0
+            corner_dim = i > 1 ? previous_dims[i - 1] : 0
+            # A map with no component merges is injective. Otherwise
+            # visit only the root of each corner component.
+            count_corner = corner_dim != 0 && previous_merges[i] != previous_merges[i - 1]
+            if count_corner
+                merged .= eachindex(merged)
+                fill!(merged_sizes, 1)
+            end
+            stamp = (j - 1) * ns + i
+            r1 = count_incoming ? 0 : components
+            r2 = count_corner ? 0 : corner_dim
+            for v in eachindex(parents)
+                center = active[v] ? _component_root!(parents, v) : 0
+                current[v, i] = center
+                iszero(center) && continue
+                if count_incoming && incoming[center] != stamp &&
+                        ((i > 1 && current[v, i - 1] != 0) || previous[v, i] != 0)
+                    incoming[center] = stamp
+                    r1 += 1
+                end
+                if count_corner && previous[v, i - 1] == v
+                    r2 += _join_components!(merged, merged_sizes, current[v, i - 1], n + previous[v, i])
+                end
+            end
+            beta0[i, j] = components - r1
+            beta1[i, j] = left_dim + previous_dims[i] - r1 - r2
+            beta2[i, j] = corner_dim - r2
+        end
+        previous, current = current, previous
+        previous_dims, current_dims = current_dims, previous_dims
+        previous_merges, current_merges = current_merges, previous_merges
+    end
+    return beta0, beta1, beta2
+end
+
+const _KoszulBasis = Vector{Union{Nothing,BitSet}}
+
+function _insert_koszul_column!(basis::_KoszulBasis, column)
+    while !isempty(column)
+        pivot = last(column)
+        previous = basis[pivot]
+        if isnothing(previous)
+            basis[pivot] = column
+            return true
+        end
+        symdiff!(column, previous)
+    end
+    return false
+end
+
+struct _KoszulSpace
+    boundaries::_KoszulBasis
+    boundary_pivots::Vector{Int}
+    representatives::Vector{BitSet}
+end
+
+function _append_koszul_cycle!(kernel, images, preimages, column, index)
+    image, preimage = copy(column), BitSet((index,))
+    while !isempty(image)
+        pivot = last(image)
+        previous = images[pivot]
+        if isnothing(previous)
+            images[pivot], preimages[pivot] = image, preimage
+            return nothing
+        end
+        symdiff!(image, previous)
+        symdiff!(preimage, preimages[pivot]::BitSet)
+    end
+    push!(kernel, preimage)
+    return nothing
+end
+
+function _koszul_space(boundary_basis, kernel)
+    boundaries = copy(boundary_basis)
+    combined = copy(boundaries)
+    representatives = BitSet[]
+    for cycle in kernel
+        column = copy(cycle)
+        if _insert_koszul_column!(combined, column)
+            push!(representatives, column)
+        end
+    end
+    return _KoszulSpace(boundaries, findall(!isnothing, boundaries), representatives)
+end
+
+function _quotient_koszul_column(space, column)
+    residue = copy(column)
+    for pivot in Iterators.reverse(space.boundary_pivots)
+        if pivot in residue
+            symdiff!(residue, space.boundaries[pivot]::BitSet)
+        end
+    end
+    return residue
+end
+
+function _koszul_ranks(center, left, below, corner, width)
+    # Rank of the sum map modulo center boundaries.
+    r1 = if center === left || center === below
+        length(center.representatives)
+    else
+        combined = copy(center.boundaries)
+        sum(_insert_koszul_column!(combined, copy(column))
+            for source in (left, below) for column in source.representatives; init=0)
+    end
+    # Reduce both coordinates of the diagonal corner map modulo their
+    # respective boundaries. Row shifts keep their ambient chains disjoint.
+    if corner === left || corner === below
+        return r1, length(corner.representatives)
+    end
+    r2 = 0
+    if !isempty(corner.representatives)
+        joined = _KoszulBasis(nothing, 2width)
+        for column in corner.representatives
+            residue = _quotient_koszul_column(left, column)
+            for row in _quotient_koszul_column(below, column)
+                push!(residue, width + row)
+            end
+            r2 += _insert_koszul_column!(joined, residue)
+        end
+    end
+    return r1, r2
+end
+
+function _sparse_betti(F, scales, levels, dim)
+    lower = findall(s -> length(s) == dim, F.simplices)
+    cells = _scale_order(F, dim + 1)
+    higher = _scale_order(F, dim + 2)
+    down = _boundary_supports(F, lower, cells)
+    up = _boundary_supports(F, cells, higher)
+    cell_grades, higher_grades = F.grades[cells], F.grades[higher]
+    width = length(cells)
+    ns, nl = length(scales), length(levels)
+    empty = _KoszulSpace(_KoszulBasis(nothing, width), Int[], BitSet[])
+    previous, current = fill(empty, ns), Vector{_KoszulSpace}(undef, ns)
+    beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
+    previous_counts = zeros(Int, ns)
+    boundaries = _KoszulBasis(nothing, width)
+    images = _KoszulBasis(nothing, length(lower))
+    preimages = _KoszulBasis(nothing, length(lower))
+    kernel = BitSet[]
+    for (j, level) in enumerate(levels)
+        fill!(boundaries, nothing)
+        fill!(images, nothing)
+        fill!(preimages, nothing)
+        empty!(kernel)
+        c = h = 1
+        active = 0
+        for (i, scale) in enumerate(scales)
+            last_active = active
+            while c <= width && cell_grades[c][1] <= scale
+                if cell_grades[c][2] <= level
+                    _append_koszul_cycle!(kernel, images, preimages, down[c], c)
+                    active += 1
+                end
+                c += 1
+            end
+            while h <= length(up) && higher_grades[h][1] <= scale
+                if higher_grades[h][2] <= level
+                    _insert_koszul_column!(boundaries, copy(up[h]))
+                    active += 1
+                end
+                h += 1
+            end
+            left = i == 1 ? empty : current[i - 1]
+            corner = i == 1 ? empty : previous[i - 1]
+            below = previous[i]
+            # With monotone active sets, equal counts certify equal chain data.
+            center = if active == last_active
+                left
+            elseif active == previous_counts[i]
+                below
+            else
+                _koszul_space(boundaries, kernel)
+            end
+            previous_counts[i] = active
+            r1, r2 = _koszul_ranks(center, left, below, corner, width)
+            beta0[i, j] = length(center.representatives) - r1
+            beta1[i, j] = length(left.representatives) + length(below.representatives) - r1 - r2
+            beta2[i, j] = length(corner.representatives) - r2
+            current[i] = center
+        end
+        previous, current = current, previous
+    end
+    return beta0, beta1, beta2
+end

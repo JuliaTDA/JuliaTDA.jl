@@ -47,6 +47,19 @@ import MLJModelInterface as MMI
     @test_throws ArgumentError GridInvariant([0.],[0.],zeros(2,2))
 end
 
+@testset "Bigraded H₀ with a cycle in the corner component maps" begin
+    F = Bifiltration(
+        [(7,), (13,), (21,), (32,), (7, 13), (21, 32), (7, 21), (13, 32)],
+        [(0, 0), (0, 0), (0, 0), (0, 0), (0, 1), (0, 1), (1, 0), (1, 0)],
+    )
+    axes = (scales=[-0.0, 1.0, 2.0], levels=[0.0, 1.0, 2.0])
+    B = bigraded_betti(F; axes...)
+    @test B.beta0.values == [4 0 0; 0 0 0; 0 0 0]
+    @test B.beta1.values == [0 2 0; 2 0 0; 0 0 0]
+    @test B.beta2.values == [0 0 0; 0 1 0; 0 0 0]
+    @test all(grid -> all(iszero, grid.values), bigraded_betti(Bifiltration([], []); axes..., dim=2))
+end
+
 @testset "Sweeps agree with pointwise finite-grid invariants" begin
     MP = MultiparameterPersistence
     f = Bifiltration(
