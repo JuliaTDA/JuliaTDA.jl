@@ -862,6 +862,25 @@ matching with the validation in `bench_bottleneck_matching.jl` outside
 the timed region. The two GUDHI 3.13.0 + POT 0.9.6.post1 measurements use
 the same 4,096-point inputs and CPU in a separate six-call series.
 
+### Integral transport for repeated Wasserstein intervals
+
+Use `matching(Wasserstein(2, 2), left, right)` in Julia and
+`wasserstein_distance(left, right, order=2, internal_p=2, matching=True)`
+in GUDHI 3.13.0 with POT 0.9.6.post1. Generate the two synthetic diagram
+pairs from the `generate.py` recipe in the recorded provenance. For Bonsai,
+use the two opposite 64 × 64 × 128 crops from `bonsai128.dipha`, quantize to
+16 levels and extract finite H₁ intervals over F₂ with GUDHI. The `bonsai.py`
+recipe records the crop coordinates, quantization and shuffle.
+
+Run six warmed blocks on logical CPU 8 with one worker active at a time.
+The block sizes for the previous Julia revision, grouped Julia revision
+and GUDHI + POT are 68, 1,600 and 5 on the 3,072 × 3,584 synthetic pair
+and 2,700, 23,000 and 65 on Bonsai. Check complete index coverage and
+recalculate the cost of every matching outside the timed region. Use a
+4 GiB memory limit and zero swap for the full process group. For the
+100,000 × 120,000 test, time Julia in blocks of 120 calls and verify the
+value with POT on weighted unique points. [Recipes, hashes and samples](../../docs/maintenance/2026-11-30-wasserstein-multiplicity-results.jsonl)
+
 ### Weighted Gaussian Gram matrices
 
 Use TDAPersistenceDiagrams `35449a8`, Julia 1.12.5, and two workers pinned

@@ -757,6 +757,21 @@ Julia venceu 18 de 18 blocos contra o Dionysus, com os mesmos extremos de todos 
 
 No toro de 180.012 eventos, usar a união e busca na última etapa da redução geral levou de 86,1 ms para 84,9 ms. O intervalo de 95% da razão pareada (0,951–1,043) inclui 1. Os testes passaram 4.303 verificações com checagem de limites em Julia 1.12.5 e 4.276 em Julia 1.10.10. Outras 576 comparações de grafos com vértices e arestas reinseridos conferiram o resultado contra o modo incremental. As medições rodaram um benchmark por vez, com teto de 4 GiB por grupo e sem swap. O maior pico foi de 2,81 GiB. [Amostras, referências independentes, hashes e limites de memória](2026-11-30-zigzag-forest-results.jsonl)
 
+## Wasserstein W₂ exato com intervalos repetidos
+
+O commit `1d0dd72` reúne os intervalos com os mesmos extremos em cada diagrama. A multiplicidade de cada ponto vira uma oferta ou demanda inteira. Uma origem e um destino adicionais representam a diagonal. Os caminhos residuais podem remanejar unidades já atribuídas. O fluxo ótimo é expandido nos índices originais para entregar o emparelhamento completo. O caminho agrupado é selecionado quando a matriz de custos fica suficientemente menor.
+
+| Entrada | Julia anterior | Julia agrupado | GUDHI + POT | Menor lote | IC 95% Julia/GUDHI |
+|---|---:|---:|---:|---:|---:|
+| Sintético, 3.072 × 3.584 intervalos | 48,57 ms | **2,05 ms** | 752,90 ms | 3,252 s | 0,0027–0,0028 |
+| H₁ de dois recortes de Bonsai quantizados, 2.087 × 525 intervalos | 1,793 ms | **0,175 ms** | 56,633 ms | 3,596 s | 0,0031–0,0032 |
+
+Julia venceu 12 dos 12 blocos contra GUDHI 3.13.0 + POT 0.9.6.post1 com norma euclidiana, o mesmo custo ótimo e cobertura completa dos índices. No conjunto sintético, as alocações gerenciadas por chamada passaram de 15,25 para 0,56 MB. No controle com 1.024 pontos distintos de cada lado, a mediana passou de 51,74 ms para 50,99 ms e o intervalo da razão pareada foi de 0,965 a 1,003. [API de matching do GUDHI](https://gudhi.inria.fr/python/latest/wasserstein_distance_user.html)
+
+No teste de 100.000 × 120.000 intervalos, cada diagrama tinha 89 pares de extremos distintos. A mediana foi de 31,12 ms com pico de 0,40 GiB no grupo. O simplex de redes do POT sobre os pontos ponderados confirmou o custo ótimo. A matriz expandida teria 96 GB só de custos. Todos os lotes tiveram pelo menos 3,252 s. O maior pico entre os grupos de benchmark foi de 1,23 GiB com teto de 4 GiB, sem swap e sem eventos de OOM.
+
+Os testes do pacote passaram 1.536 verificações em Julia 1.12.5. A etapa do Aqua foi repetida com precompilação habilitada e uma tarefa de compilação. O teste de documentação pulou os doctests. A suíte de matching passou 404 em Julia 1.12.5 e 404 em 1.10.10 com checagem de limites. Outras 1.600 comparações verificaram os fluxos ou a cobertura de índices e o custo de diagramas com repetições contra referências expandidas. [Amostras, receitas, hashes e testes](2026-11-30-wasserstein-multiplicity-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -814,6 +829,7 @@ No toro de 180.012 eventos, usar a união e busca na última etapa da redução 
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
 | TDAPersistenceDiagrams.jl | `4741ffb` | Seleção de colunas de custo no Wasserstein W₂ desbalanceado |
+| TDAPersistenceDiagrams.jl | `1d0dd72` | Transporte inteiro em diagramas com intervalos repetidos no Wasserstein W₂ |
 | TDAPersistenceDiagrams.jl | `b462163` | Reuso de pares e limites certificados para o bottleneck exato |
 | TDAPersistenceDiagrams.jl | `1c1ed79` | Eventos de grade em curvas de Betti e paisagens |
 | TDAPersistenceDiagrams.jl | `d67f55a`, `cb5e152`, `ef80461` | Reuso de gaussianas, seleção por ocupação das janelas e compatibilidade de callbacks |
