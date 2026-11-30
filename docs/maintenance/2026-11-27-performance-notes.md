@@ -1012,13 +1012,15 @@ Os 189.643 intervalos das quatro entradas coincidiram com GUDHI `exact`, com des
 
 No circuncentro de uma coface, a coordenada baricêntrica do vértice oposto à face é negativa quando esse vértice fica dentro da circunsfera da face. O protótipo usa o teste geométrico original nas decisões próximas de zero e nos casos mal condicionados. O primeiro piloto que também refatorou o cálculo dos raios alterou seu arredondamento. As variantes da tabela preservam o cálculo original dos raios.
 
-| Entrada | Símplices | Intervalos | Mediana de referência | Mediana do protótipo | Menor bloco |
-|---|---:|---:|---:|---:|---:|
-| Uniforme 4D, 4.096 pontos | 732.201 | 65.840 | 0,738 s | 0,704 s | 1,62 s |
-| Anisotrópica 5D, 864 pontos | 945.679 | 32.705 | 0,894 s | 0,838 s | 1,67 s |
-| Uniforme 6D, 240 pontos | 1.146.885 | 16.355 | 1,466 s | 1,274 s | 2,54 s |
+| Entrada | Símplices | Intervalos | Mediana de referência | Mediana do protótipo | Menor bloco | GUDHI 3.13.0 `safe`, rodada anterior |
+|---|---:|---:|---:|---:|---:|---:|
+| Uniforme 4D, 4.096 pontos | 732.201 | 65.840 | 0,738 s | 0,704 s | 1,62 s | 1,565 s |
+| Anisotrópica 5D, 864 pontos | 945.679 | 32.705 | 0,894 s | 0,838 s | 1,67 s | 2,214 s |
+| Uniforme 6D, 240 pontos | 1.146.885 | 16.355 | 1,466 s | 1,274 s | 2,54 s | 3,409 s |
 
-Foram seis blocos pareados por entrada em um núcleo lógico, com referência em `70309d0`, construção e persistência sobre F₂ até H₍D−1₎ e corte de 10⁻¹⁰ em unidades de diâmetro. Em 4D e 6D, o protótipo calcula os sinais quando há pelo menos duas faces pendentes. Em 5D, a amostra usa uma variante que restringe o cálculo às cofaces cujo grau vem da própria circunsfera. A mediana caiu nos seis blocos de cada entrada e os 114.900 intervalos preservaram os extremos, a ordem e as localizações. O pico entre os três grupos foi de 701,4 MiB, com teto de 1 GiB, swap desativado e zero eventos de OOM. A implementação permanece experimental. [Referências e entradas do ensaio anterior](2026-11-30-alpha-incidence-workspace-results.jsonl)
+Foram seis blocos pareados por entrada em um núcleo lógico, com referência em `70309d0`, construção e persistência sobre F₂ até H₍D−1₎ e corte de 10⁻¹⁰ em unidades de diâmetro. Em 4D e 6D, o protótipo calcula os sinais quando há pelo menos duas faces pendentes. Em 5D, a amostra usa uma variante que restringe o cálculo às cofaces cujo grau vem da própria circunsfera. A mediana caiu nos seis blocos de cada entrada e os 114.900 intervalos preservaram os extremos, a ordem e as localizações. Os arquivos de extremos coincidem byte a byte com os da rodada anterior, já conferidos contra o GUDHI `exact`. O pico entre os três grupos foi de 701,4 MiB, com teto de 1 GiB, swap desativado e zero eventos de OOM. [Referências e entradas do ensaio anterior](2026-11-30-alpha-incidence-workspace-results.jsonl)
+
+O commit `f14cd87` calcula os sinais a partir de duas faces pendentes e adota uma faixa de escalas mais conservadora. Foram executadas 29 verificações focadas em cada versão, Julia 1.12.5 e 1.10.10, com checagem de limites. O controle adicional em 4D a 6D cobriu escalas extremas, translações e cofaces alongadas. Os 5.524 sinais aceitos coincidiram com o predicado geométrico, e as outras 27.596 faces ficaram reservadas para o teste anterior. O maior pico dos testes foi de 576,6 MiB, com teto de 1 GiB e zero eventos de OOM. Os tempos da tabela vêm dos pilotos. [Amostras, verificações e hashes](2026-11-30-alpha-barycentric-facets-pilot.jsonl)
 
 ## Revisões dos pacotes
 
