@@ -366,6 +366,22 @@ O commit `c0b1382` percorre o dicionário de graus diretamente durante a montage
 
 Na repetição anisotrópica, a mediana passou de 3,876 para 3,772 s e o pico residente de 946,24 para 940,02 MiB. O intervalo de 95% da razão pareada ficou entre 0,940 e 0,997. A primeira rodada anisotrópica teve um intervalo que incluiu 1. O GUDHI 3.13.0 levou 2,681 s na repetição, com os mesmos intervalos. As suítes de Alpha, Custom e Rips passaram juntas 408 verificações em Julia 1.10.10 e 1.12.5 com os dois commits integrados. [Amostras e assinaturas de Alpha](2026-11-29-alpha-column-stream-results.jsonl) · [Validação integrada](2026-11-29-rips-pivot-workspace-results.jsonl)
 
+## Reserva de espaço na redução cúbica 3D
+
+| Volume, H₀–H₂ em um núcleo | Intervalos | Julia anterior | Julia com a reserva | FlashCubical 0.1.0 |
+|---|---:|---:|---:|---:|
+| Correlacionado 144³ | 1.076.540 | 1,930 s | 1,952 s | 2,258 s |
+| Uniforme 160³ | 1.496.625 | 3,447 s | 3,441 s | 4,348 s |
+| Regional 176³ | 1.987.271 | 4,106 s | 4,140 s | 4,471 s |
+| Paleta de 192 níveis 176³ | 1.971.505 | 3,716 s | 3,812 s | 5,005 s |
+| Ondas suaves 128³ | 38 | 0,386 s | 0,381 s | 0,217 s |
+
+O commit `dab3872` reserva espaço para os deslocamentos e as entradas das caudas em reduções grandes por ranks. Isso reduz as cópias ao crescer os vetores. As alocações gerenciadas por chamada caíram de 599,10 para 567,67 MB no correlacionado, de 871,03 para 801,48 MB no uniforme e de 1.061,95 para 986,47 MB no regional. No regional, o pico residente dos processos aquecidos passou de 1.366.408 para 1.352.188 KiB. São medidas distintas das alocações por chamada.
+
+A primeira rodada regional teve razão pareada de tempo de 1,013. A repetição em outro núcleo passou de 3,741 para 3,687 s, com razão pareada de 0,984. Em dois núcleos, o uniforme 160³ passou de 2,457 para 2,435 s, com intervalo pareado que incluiu 1. O FlashCubical levou 3,661 s nessa rodada. O ganho reproduzível da reserva foi nas alocações. A extração conjunta do menor pivô, o tratamento separado de caudas curtas e a materialização paralela dos intervalos ficaram registrados como experimentos.
+
+Os lotes duraram pelo menos 800 ms e incluíram seis ou oito ordens alternadas por comparação. Os extremos dos intervalos em H₀–H₂ coincidiram com o FlashCubical. As revisões Julia também preservaram a ordem e as localizações. As suítes direcionadas passaram 5.989 verificações em Julia 1.12.5 e 5.991 em Julia 1.10.10. Das 4.512 amostras do perfil do volume suave, 723 passaram pela ordenação dos vértices e 690 pela ordenação das linhas. Materializar um `Cubical` antes da redução aumentou o tempo nos dois controles suaves. [Amostras, sementes, assinaturas e perfis](2026-11-30-cubical-tail-capacity-results.jsonl) · [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -388,6 +404,7 @@ Na repetição anisotrópica, a mediana passou de 3,876 para 3,772 s e o pico re
 | TDARipserer.jl | `b1b3455`, `8b710ba` | Seleção adaptativa de passadas de Rips e menos alocações na conectividade Alpha |
 | TDARipserer.jl | `ed07a27` | Vizinhanças compactas construídas a partir das arestas CSC colapsadas |
 | TDARipserer.jl | `e807e07`, `c0b1382` | Chaves compactas de pivô em Rips e montagem direta de colunas em Alpha |
+| TDARipserer.jl | `dab3872` | Reserva de espaço para caudas na redução cúbica 3D por ranks |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
