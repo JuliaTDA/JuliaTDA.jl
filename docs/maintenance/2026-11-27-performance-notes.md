@@ -196,6 +196,31 @@ O commit `74ec91b` calcula os mapas de Koszul de H₀ por componentes conexas. N
 
 Cada medição fez seis blocos com ordem contrabalanceada, a partir da mesma bifiltração já construída. O mpfree calculou uma resolução mínima completa e o adaptador contou os geradores, relações e sizígias na mesma grade. Os três arrays inteiros coincidiram célula a célula em cada comparação. O mpfree segue à frente nos dois casos de H₁ e no exemplo de H₂ com classes. A suíte do pacote em Julia 1.10.10 e 1.12.5 passou 128 verificações em cada versão. Outras 680 verificações compararam o resultado exato com a versão densa e com a função de Hilbert. [Amostras e hashes](2026-11-29-bigraded-koszul-mpfree-results.jsonl) · [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html)
 
+## Wasserstein W₂ exato em diagramas desbalanceados
+
+| Intervalos nos dois diagramas | Julia anterior | Julia com seleção de colunas | GUDHI + POT | Menor lote |
+|---|---:|---:|---:|---:|
+| 256 × 16.384 | 511,59 ms | **41,56 ms** | 362,27 ms | 488 ms |
+| 384 × 24.576, conjunto independente | 1,689 s | **105,19 ms** | 794,42 ms | 726 ms |
+| 514 × 2.050, empates e intervalos essenciais | 271,41 ms | **111,82 ms** | — | 776 ms |
+
+O commit `4741ffb` limita a matriz de custos quadráticos à união de conjuntos com as colunas mais baratas de cada linha. Com `n` linhas, pelo menos uma das `n` colunas mais baratas de uma linha fica livre entre as outras `n-1` associações. Quando essa união cresce demais, a busca usa o caminho denso. O conjunto independente reduziu as alocações gerenciadas de 78,76 para 13,83 MB e venceu os seis blocos pareados.
+
+As revisões Julia preservaram o custo ótimo e a cobertura dos índices dos intervalos e suas projeções na diagonal. Um empate pode resultar em outro emparelhamento ótimo, conforme verificado nas duas orientações. As comparações de tempo com GUDHI 3.13.0 e POT 0.9.6.post1 usam os retângulos de intervalos finitos com os emparelhamentos verificados. No controle com intervalos essenciais, o adaptador rejeitou a cobertura de índices do concorrente e a medição ficou entre as versões Julia. Os controles quadrado, Bonsai e disperso tiveram diferenças de latência compatíveis com a variação dos blocos. A suíte do pacote passou 1.513 verificações em Julia 1.12.5 e a suíte focada passou 381 em cada uma das versões Julia 1.12.5 e 1.10.10. [Amostras, hashes, testes e empates](2026-11-29-wasserstein-rectangular-results.jsonl)
+
+## Vietoris–Rips H₃ em matrizes densas
+
+| Entrada e modo | Julia anterior | Julia desta rodada | Perseus 6.1.0 | Menor lote |
+|---|---:|---:|---:|---:|
+| Esfera de 576 pontos, cohomologia padrão | 1,045 s | **892,28 ms** | — | 1,724 s |
+| Esfera de 384 pontos, cohomologia paralela | 1,462 s | **312,24 ms** | — | 883 ms |
+| Toro de 448 pontos, cohomologia paralela | 247,84 ms | **97,04 ms** | — | 917 ms |
+| S³ de 448 pontos, Julia com duas passadas de colapso de arestas | — | 214,73 ms | **83,49 ms** | 659 ms |
+
+O commit `cff89d0` monta colunas em faixas paralelas e concatena as faixas na ordem da filtragem. Na última dimensão, dispensa armazenar as colunas apagadas que serviriam de faces em dimensões posteriores. O conjunto independente de 576 pontos confirmou o ganho nos seis blocos. Em S³ no modo padrão, o intervalo de 95% da razão de tempo incluiu 1. O commit `7474bf3` habilita a busca compacta de pares aparentes terminais também na cohomologia paralela para matrizes densas. Na esfera de 384 pontos, as alocações gerenciadas caíram de 1.405,94 para 157,98 MB. As versões Julia preservaram as localizações ordenadas em todos os lotes.
+
+Perseus e o caminho Julia com colapso de arestas receberam a mesma matriz `Float32` e devolveram os mesmos 780 intervalos. A suíte dos backends rápidos passou 9.249 verificações em Julia 1.12.5 na variante medida. Os testes direcionados da revisão integrada passaram em Julia 1.12.5 e 1.10.10. [Amostras, hashes e variações testadas](2026-11-29-rips-dense-assembly-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -213,11 +238,13 @@ Cada medição fez seis blocos com ordem contrabalanceada, a partir da mesma bif
 | TDARipserer.jl | `9296e8e`, `480947a` | Pivôs e históricos reutilizados em Zigzag e árvore de cruzamentos em Vineyard |
 | TDARipserer.jl | `c69bcd7` | Cálculo do raio padrão de Alpha com cantos observados |
 | TDARipserer.jl | `b6bc1cd` | Graus diretos exatos nas grades cartesianas diádicas |
+| TDARipserer.jl | `cff89d0`, `7474bf3` | Montagem paralela ordenada e pares aparentes terminais compactos em Rips |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
+| TDAPersistenceDiagrams.jl | `4741ffb` | Seleção de colunas de custo no Wasserstein W₂ desbalanceado |
 | TDAPersistenceDiagrams.jl | `b462163` | Reuso de pares e limites certificados para o bottleneck exato |
 | TDAPersistenceDiagrams.jl | `1c1ed79` | Eventos de grade em curvas de Betti e paisagens |
 | TDAPersistenceDiagrams.jl | `d67f55a`, `cb5e152`, `ef80461` | Reuso de gaussianas, seleção por ocupação das janelas e compatibilidade de callbacks |
