@@ -150,6 +150,24 @@ def validate_barcodes(reference, files, precision):
     return reference, bars, matches, mismatches
 
 
+def in_bounded_benchmark_scope():
+    try:
+        for line in Path("/proc/self/cgroup").read_text().splitlines():
+            if not line.startswith("0::"):
+                continue
+            scope = Path(line.removeprefix("0::"))
+            if not scope.match("juliatda-benchmark-*.scope"):
+                return False
+            cgroup = Path("/sys/fs/cgroup") / scope.relative_to("/")
+            limit = (cgroup / "memory.max").read_text().strip()
+            return (0 < int(limit) <= 4 * 1024**3
+                    and (cgroup / "memory.swap.max").read_text().strip() == "0"
+                    and (cgroup / "memory.oom.group").read_text().strip() == "1")
+    except (OSError, ValueError):
+        return False
+    return False
+
+
 def methods(workload, name, many_threads, sweep, extended, native, flash):
     if workload != "rips":
         arms = [("cohomology", 1), ("cubical-union-find", 1),
@@ -210,6 +228,8 @@ def main():
     unknown = selected_methods - available_methods
     if unknown:
         parser.error(f"methods unavailable for the selected options: {', '.join(sorted(unknown))}")
+    if not in_bounded_benchmark_scope():
+        parser.error(f"launch through {HERE / 'run-bounded.sh'} to enforce memory limits")
     args.output.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     julia = [args.julia, "--startup-file=no", f"--project={args.project.resolve()}"]

@@ -8,10 +8,11 @@ below to launch fixture generation, package builds, and benchmark commands.
 `run-bounded.sh` verifies a 1 GiB hard limit by default for the entire process
 tree, disables swap for that tree, and requires 12 GiB of available RAM before
 starting. A per-user lock allows one run at a time. Each run can take up to ten
-minutes. Use fresh processes and smaller fixtures if a recipe exceeds these
-limits. Historical runs that used a larger memory budget can set
-`JULIATDA_BENCHMARK_MEMORY_GIB` explicitly to `2`, `3`, or `4` on a machine
-with enough RAM.
+minutes. `run.py` checks the limits of its current benchmark cgroup before
+creating fixtures or launching peers. Use fresh processes and smaller fixtures
+if a recipe exceeds these limits. Historical runs that used a larger memory
+budget can set `JULIATDA_BENCHMARK_MEMORY_GIB` explicitly to `2`, `3`, or `4` on
+a machine with enough RAM.
 
 Use sibling checkouts of JuliaTDA and the dependency packages. From the workspace
 root, resolve them with JuliaTDA's local source setup.

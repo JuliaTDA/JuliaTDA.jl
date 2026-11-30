@@ -914,6 +914,8 @@ Com a mesma revisão Julia e `--heap-size-hint=800M`, a grade levou 0,387 s e a 
 
 O lançador usa um teto padrão de 1 GiB no cgroup de todo o processo, com swap desativado. Ele exige 12 GiB de RAM disponível no início e usa um bloqueio por usuário. As receitas também usam o lançador para preparar entradas e executar os pares. Uma execução de controle confirmou o limite no processo filho e a recusa de uma segunda execução simultânea.
 
+Em 30 de novembro, às 13h21, o Linux registrou falta de memória no sistema e encerrou um Python com 14,7 GiB de RAM residente. O processo estava fora do cgroup de benchmarks. `run.py` agora confere o cgroup atual e suas propriedades de memória antes de criar entradas ou iniciar outros processos. O teste da proteção confirmou que a chamada direta é recusada antes de criar a saída, que `--help` continua acessível e que o processo pai e o filho reconhecem o cgroup real. O teste protegido atingiu 32,9 MiB, sem eventos de OOM.
+
 O comparador verifica cada amostra assim que lê seu arquivo e guarda os detalhes de eventuais diferenças. A igualdade de dicionários trata o caso comum de contadores idênticos. A comparação de `Counter` preserva o tratamento de contagens zero. Passaram 31 comparações com a versão anterior, incluindo multiplicidades, intervalos essenciais, amostras vazias, Float32, Float64 e referências fornecidas pelo chamador.
 
 | Validação de oito amostras de 300.000 intervalos | Mediana por bloco | Pico do cgroup |
@@ -1005,6 +1007,18 @@ Uma versão intermediária atribuía o mapa de colunas em dois ramos antes de ca
 O ensaio final alternou os braços Julia a cada chamada dentro do mesmo processo, com seis blocos de pelo menos 3,4 s por braço em um núcleo lógico. Os tempos incluem construção e persistência até H₃, H₄ ou H₅ sobre F₂, com os pontos já carregados. Os tempos do GUDHI nas três entradas conhecidas vêm das rodadas anteriores com as mesmas entradas e o mesmo núcleo. O menor tempo total em 4D com 4.096 pontos se repetiu nos seis blocos. Nas outras três cargas, os intervalos de confiança do efeito no tempo incluíram 1.
 
 Os 189.643 intervalos das quatro entradas coincidiram com GUDHI `exact`, com desvio máximo de 4,45 × 10⁻¹⁶ nos extremos. O corte de persistência foi 10⁻¹⁰ no diâmetro. Um controle com limiar finito de diâmetro 0,24 na entrada 4D inédita também conferiu os 70.609 intervalos. Os caminhos Julia preservaram a ordem e as localizações. A suíte passou 284 verificações em cada versão testada, Julia 1.12.5 e 1.10.10, com checagem de limites. As execuções rodaram uma por vez, com teto de 1 GiB, swap desativado e sem eventos de OOM. O maior pico registrado, incluindo as suítes, foi de 713,0 MiB. [Amostras, verificações e receitas](2026-11-30-alpha-incidence-workspace-results.jsonl)
+
+## Piloto do teste baricêntrico de faces em Alpha
+
+No circuncentro de uma coface, a coordenada baricêntrica do vértice oposto à face é negativa quando esse vértice fica dentro da circunsfera da face. O protótipo usa o teste geométrico original nas decisões próximas de zero e nos casos mal condicionados. O primeiro piloto que também refatorou o cálculo dos raios alterou seu arredondamento. As variantes da tabela preservam o cálculo original dos raios.
+
+| Entrada | Símplices | Intervalos | Mediana de referência | Mediana do protótipo | Menor bloco |
+|---|---:|---:|---:|---:|---:|
+| Uniforme 4D, 4.096 pontos | 732.201 | 65.840 | 0,738 s | 0,704 s | 1,62 s |
+| Anisotrópica 5D, 864 pontos | 945.679 | 32.705 | 0,894 s | 0,838 s | 1,67 s |
+| Uniforme 6D, 240 pontos | 1.146.885 | 16.355 | 1,466 s | 1,274 s | 2,54 s |
+
+Foram seis blocos pareados por entrada em um núcleo lógico, com referência em `70309d0`, construção e persistência sobre F₂ até H₍D−1₎ e corte de 10⁻¹⁰ em unidades de diâmetro. Em 4D e 6D, o protótipo calcula os sinais quando há pelo menos duas faces pendentes. Em 5D, a amostra usa uma variante que restringe o cálculo às cofaces cujo grau vem da própria circunsfera. A mediana caiu nos seis blocos de cada entrada e os 114.900 intervalos preservaram os extremos, a ordem e as localizações. O pico entre os três grupos foi de 701,4 MiB, com teto de 1 GiB, swap desativado e zero eventos de OOM. A implementação permanece experimental. [Referências e entradas do ensaio anterior](2026-11-30-alpha-incidence-workspace-results.jsonl)
 
 ## Revisões dos pacotes
 
