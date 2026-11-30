@@ -861,6 +861,22 @@ A etapa que ordena os pares e constrói os intervalos passou de 19,98 para 11,87
 
 Passaram 192 verificações em Julia 1.12.5 e 192 em Julia 1.10.10, ambas com checagem de limites. Os testes cobrem o limiar de 65.536 registros, os empates e as durações infinitas por intervalos essenciais ou estouro aritmético. A extração dos pares, os benchmarks e os testes rodaram um grupo por vez, com teto de 1 GiB e swap desativado. O maior pico foi de 0,68 GiB e nenhum grupo registrou evento de OOM.
 
+## Tabela gaussiana para imagens de persistência em grades inteiras
+
+Em grades inteiras com muitos pontos inteiros, a imagem de persistência reaproveita a gaussiana pela distância ao quadrado. Cada eixo converte as distâncias para índices uma vez por intervalo. A cauda da tabela representa os valores que já arredondam para zero em Float64. O peso, a média dos quatro vértices e a ordem de soma dos intervalos são mantidos. Os valores da tabela ocupam menos de 1 MiB. Pontos de coordenadas fracionárias usam a avaliação direta.
+
+| Imagem de persistência | Julia anterior | Com tabela gaussiana | GUDHI 3.13.0 | IC 95% atual/anterior |
+|---|---:|---:|---:|---:|
+| H₁ do Bonsai 128³, 25.117 intervalos, 128² pixels | 468,65 ms | 157,61 ms | 4,528 s | 0,334–0,345 |
+| Inteiro independente, 65.536 intervalos, 128² pixels | 252,41 ms | 99,06 ms | — | 0,393–0,426 |
+| Controle contínuo, 4.096 intervalos, 64² pixels | 65,08 ms | 64,28 ms | 155,07 ms | 0,974–1,001 |
+
+As medianas usam seis blocos contrabalançados por entrada, em um núcleo. O menor bloco durou 4,12 s. Cada imagem Julia coincidiu bit a bit com a versão anterior. As alocações gerenciadas por chamada passaram de 0,267 para 0,363 MB no Bonsai e de 0,267 para 0,650 MB na entrada inteira independente.
+
+O GUDHI 3.13.0 usou lotes de 256 intervalos no Bonsai e 1.024 no controle. Os tempos incluem somar as imagens dos vértices e obter a média nos quatro vértices de cada pixel. Essa divisão limita os tensores que a API usa para avaliar as gaussianas de cada lote. As diferenças absolutas máximas foram 5,6 × 10⁻¹⁴ e 6,8 × 10⁻¹³, respectivamente. [Implementação do GUDHI](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/vector_methods.html#PersistenceImage)
+
+Passaram 61 verificações de imagens em Julia 1.12.5 e 61 em Julia 1.10.10, 160 comparações aleatórias com o caminho genérico e 176 verificações do vetorizador MLJ. Cada execução teve teto de 1 GiB e swap desativado. O maior pico foi de 0,68 GiB na extração dos intervalos do Bonsai, e o maior pico entre os grupos de benchmark foi de 0,53 GiB. Nenhum grupo registrou OOM. [Resultados, código de verificação e hashes](2026-11-30-persistence-image-integer-grid-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -929,6 +945,7 @@ Passaram 192 verificações em Julia 1.12.5 e 192 em Julia 1.10.10, ambas com ch
 | TDAPersistenceDiagrams.jl | `b462163` | Reuso de pares e limites certificados para o bottleneck exato |
 | TDAPersistenceDiagrams.jl | `1c1ed79` | Eventos de grade em curvas de Betti e paisagens |
 | TDAPersistenceDiagrams.jl | `d67f55a`, `cb5e152`, `ef80461` | Reuso de gaussianas, seleção por ocupação das janelas e compatibilidade de callbacks |
+| TDAPersistenceDiagrams.jl | `3f45fbb` | Tabela gaussiana exata para grades inteiras em imagens de persistência |
 | MetricSpaces.jl | `d4bcefa`, `c05a2fd`, `230f599`, `735bab7` | Curvas de Euler, estimativas euclidianas de densidade e conversão direta de coordenadas |
 | MetricSpaces.jl | `254fc5b`, `02300ee` | Matrizes por coluna e consultas indexadas em ordem espacial |
 | MetricSpaces.jl | `07796a5`, `992eb21` | Máscaras compactas no CUDA e descoberta antecipada da paleta de bytes |

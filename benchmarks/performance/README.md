@@ -957,6 +957,20 @@ under a different name in the same warmed process. Compare the
 full band endpoints, all maxima, critical values, and RNG state
 after each timed call across eight paired blocks.
 
+## Gaussian persistence images on integer grids
+
+Use the H₁ intervals from `bonsai128.dipha`, the seeded 65,536-interval
+integer diagram, and the continuous 4,096-interval control. The Julia workers
+use the same Gaussian, default persistence weight, and four-vertex pixel
+average. They compare every output bit against the previous Julia kernel.
+
+GUDHI 3.13.0 evaluates the same vertices with `PersistenceImage`. Its
+adapter sums vertex images from chunks of 256 Bonsai intervals or 1,024
+continuous intervals before applying the four-vertex average. The timed
+operation includes each GUDHI transform and the sums. Six counterbalanced
+blocks use logical CPU 8, one thread, and one process group capped at 1 GiB
+with swap disabled. [GUDHI implementation](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/vector_methods.html#PersistenceImage) · [Fixtures, workers and raw samples](../../docs/maintenance/2026-11-30-persistence-image-integer-grid-results.jsonl)
+
 ## Cubical optimization follow-up
 
 The [cubical results](../../docs/maintenance/2026-11-26-cubical-results.jsonl)
