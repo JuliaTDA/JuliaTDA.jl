@@ -790,6 +790,24 @@ Um ensaio de cache de até 160 MiB em 3.072² reduziu as alocações gerenciadas
 
 Passaram 6.011 verificações cúbicas em Julia 1.12.5 e 6.011 em Julia 1.10.10, ambas com checagem de limites. Outras 384 comparações verificaram extremos e localizações com a mesma filtração usando limiares, cortes e empates diferentes. [Amostras, variantes, receitas e verificações](2026-11-30-cubical-primal-budget-results.jsonl)
 
+## Vínculos duais compactos e ordenação radix em imagens 2D
+
+O commit `be65cc8` guarda em cada raiz dual o índice do vértice que fornece o grau do quadrado. A varredura primal compacta a lista de eventos que o dual ainda precisa visitar. Os buffers que cabem no cache são reaproveitados até o teto de 72 MiB. Na ordenação, três passadas radix estáveis agrupam os prefixos de grau e os empates são resolvidos pela ordem exata. As durações alimentam as chaves diretamente.
+
+| Entrada | Julia anterior | Julia otimizado | FlashCubical 0.1.0 | IC 95% atual/anterior | IC 95% Julia/FlashCubical |
+|---|---:|---:|---:|---:|---:|
+| Ruído uniforme, 3.072² | 1,181 s | 1,049 s | 1,128 s | 0,876–0,921 | 0,916–0,955 |
+| Ruído uniforme, 3.584² | — | 1,418 s | 1,467 s | — | 0,956–0,981 |
+| Lena, 2.048² | 75,5 ms | 75,0 ms | 157,3 ms | 0,982–0,996 | 0,475–0,480 |
+
+As medianas medem a persistência exata de H₀ a H₁ em um núcleo, com imagens Float64 já carregadas. Julia terminou primeiro em 18 dos 18 blocos contra FlashCubical. Os menores lotes comparativos duraram 3,358 s. Em 3.072², as alocações Julia por chamada passaram de 615,8 para 469,7 MB. O pico residente individual passou de 1,69 para 1,66 GiB, ante 0,43 GiB do FlashCubical. [FlashCubical](https://arxiv.org/abs/2606.04801)
+
+Na comparação pareada em 3.072², Julia levou 1,037 s ante 3,462 s do phlite-images 0.2.0 e terminou primeiro nos seis blocos. O IC 95% da razão Julia/phlite-images foi de 0,282–0,309. O adaptador mede os extremos finitos e essenciais materializados em Python. O pico residente do phlite-images foi de 1,13 GiB. [API do phlite-images](https://pypi.org/project/phlite-images/0.2.0/)
+
+Julia e FlashCubical devolveram os mesmos extremos nas três imagens, incluindo os 3.997.256 intervalos de 3.584². O phlite-images também coincidiu em 3.072². As revisões Julia concordaram na ordem e nas localizações, com uma conferência separada da revisão anterior em 3.584². O maior pico de um grupo foi de 2,60 GiB com limite de 4 GiB, swap desativado e zero eventos de OOM.
+
+Passaram 6.016 verificações cúbicas em Julia 1.12.5 com dois trabalhadores e 6.016 em Julia 1.10.10, ambas com checagem de limites. Foram conferidos mais 384 casos com empates, cortes e limiares. [Amostras, variantes, receitas e verificações](2026-11-30-cubical-compact-dual-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -836,6 +854,7 @@ Passaram 6.011 verificações cúbicas em Julia 1.12.5 e 6.011 em Julia 1.10.10,
 | TDARipserer.jl | `31ab67d` | Redução zigzag em lote por filtragem cônica |
 | TDARipserer.jl | `464f665` | Redução em lote de zigzag em grafos por floresta dinâmica |
 | TDARipserer.jl | `29dbc78` | Poda dual após a varredura primal em imagens 2D |
+| TDARipserer.jl | `be65cc8` | Vínculos duais compactos e ordenação radix para imagens 2D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |

@@ -1494,6 +1494,21 @@ the sorted endpoint multiset against FlashCubical. Run one process group
 at a time under the recorded 4 GiB memory limit with swap disabled.
 [Fixtures, workers and raw samples](../../docs/maintenance/2026-11-30-cubical-primal-budget-results.jsonl)
 
+#### Compact dual links and radix ordering for 2D images
+
+Reuse the uniform 3,072² and Lena 2,048² inputs from the primal-budget
+comparison. Generate the independent 3,584² input with NumPy seed
+2063747, in column-major order. Each worker computes the V-construction
+over F₂ through H₁. The phlite-images 0.2.0 adapter requests `construction="V"`
+and materializes both `pairings` and `essential` inside the timer.
+
+Use one logical core with the images already loaded and verify the sorted
+endpoint multisets. Check the ordered endpoint and location digests between
+the Julia revisions. The harness records elapsed times, managed Julia
+allocations, process peak RSS and cgroup peak memory. Use one active
+benchmark at a time with a 4 GiB group limit and zero swap.
+[Fixtures, adapters and raw samples](../../docs/maintenance/2026-11-30-cubical-compact-dual-results.jsonl)
+
 #### Streaming cubical columns and reusing serial forest buffers
 
 Compare TDARipserer `910d662` and `66c8bd2` on Julia 1.12.5 with one
