@@ -491,6 +491,22 @@ No volume de 216³, o mapa tem 80.062.991 células. Os identificadores temporár
 
 Os extremos coincidiram com o FlashCubical em todos os casos da tabela. Para a filtração completa, as revisões Julia também preservaram a ordem e as localizações. Em 216³, três controles com limiar finito e dois sem limiar coincidiram com a referência independente do FlashCubical, com verificação de limites ativada em Julia. As suítes direcionadas passaram 6.025 verificações em Julia 1.12.5 e 6.027 em Julia 1.10.10. [Amostras, sementes, controles e testes](2026-11-30-cubical-arithmetic-ranks-results.jsonl) · [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
 
+## Redirecionamentos compactos e ordenação cúbica em volumes de até 232³
+
+| Volume Float64, H₀–H₂ em um núcleo | Intervalos | Julia anterior | Julia otimizado | FlashCubical 0.1.0 | Blocos a favor de Julia contra FlashCubical |
+|---|---:|---:|---:|---:|---:|
+| Suave 216³ | 1.328 | 1,379 s | **1,232 s** | 1,280 s | 7/8 |
+| Suave 232³ | 337 | 1,421 s | **1,267 s** | 1,411 s | 6/6 |
+| Uniforme 168³ | 1.731.242 | 3,498 s | **3,533 s** | 4,378 s | 6/6 |
+
+A comparação usa `0a353c5` e `93660e9`, com volumes já carregados e processos aquecidos. Cada implementação acumulou pelo menos 2,28 s por bloco. Os intervalos de 95% das razões de tempos pareados Julia/FlashCubical ficaram em 0,957–0,994 para 216³ e 0,874–0,921 para 232³. O volume de 232³ contém 12.487.168 vértices e foi gerado com seis modos independentes. No uniforme de 168³, o intervalo entre as versões Julia ficou em 0,995–1,037. Na repetição de 216³ em outro núcleo, Julia levou 1,078 s e FlashCubical levou 1,157 s. O intervalo pareado foi 0,896–0,968, com 6 de 6 blocos a favor de Julia.
+
+Com os passos lineares ímpares do cubemap, os quadrados têm identificadores lineares ímpares. A redução esparsa de H₁ armazena `(id + 1) ÷ 2` nos redirecionamentos temporários e reserva zero para um suporte vazio. A codificação mantém os 26 bits de cada grau e dispensa a cópia dos bytes de ligação nos dois volumes suaves. Volumes acima da capacidade dessa codificação usam o vetor de ligação separado. As alocações gerenciadas por chamada passaram de 901,7 para 816,4 MB em 216³ e de 1.002,0 para 896,4 MB em 232³.
+
+O primeiro byte da chave seleciona um de 256 grupos. Os três bytes inferiores ordenam cada grupo com radix. Os prefixos que aparecem uma vez recebem o próximo rank diretamente, e os empates usam os graus originais. A expansão do cubemap de ranks inteiros usa iterações independentes para vetorizar os máximos contíguos. Usar um byte por grupo em 216³ reduziu a mediana da preparação de ranks de 475 para 444 ms, em nove chamadas por variante em um núcleo de eficiência. A assinatura dos ranks e dos graus foi a mesma.
+
+Os extremos coincidiram com o FlashCubical em cada entrada. As revisões Julia também preservaram a ordem e as localizações. Em 216³, cinco combinações de limiar, persistência mínima e dimensão coincidiram com o FlashCubical com verificação de limites ativada em Julia. As suítes direcionadas passaram 6.031 verificações em Julia 1.12.5 e 6.033 em Julia 1.10.10. [Amostras, sementes, controles e testes](2026-11-30-cubical-compact-redirects-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -521,6 +537,7 @@ Os extremos coincidiram com o FlashCubical em todos os casos da tabela. Para a f
 | TDARipserer.jl | `3b2de3a` | Codificação e decodificação de tetraedros com índices `Int64` grandes |
 | TDARipserer.jl | `d9e7a2b` | Redução cúbica por dependências em volumes maiores e seleção adaptativa de colunas |
 | TDARipserer.jl | `0a353c5` | Ordenação exata por prefixos, reuso de vetores das florestas e índices de H₁ de largura completa |
+| TDARipserer.jl | `93660e9` | Redirecionamentos compactos de H₁, expansão vetorizada do cubemap e ordenação dos graus |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
