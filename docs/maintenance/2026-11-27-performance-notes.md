@@ -441,6 +441,23 @@ O commit `3b2de3a` evita estouros intermediários no cálculo dos índices de te
 
 Julia venceu os seis blocos de ambas as entradas contra o GUDHI. Na grade, os extremos coincidiram exatamente e o intervalo de 95% da razão pareada de tempos ficou entre 0,227 e 0,252. Na nuvem, a maior diferença entre extremos foi de 2,59 × 10⁻¹² e o intervalo da razão ficou entre 0,684 e 0,748. O menor bloco nas três tabelas durou 1,839 s. As suítes de Alpha e símplices passaram 1.480 verificações em cada versão, Julia 1.10.10 e 1.12.5. [Amostras, sementes, assinaturas, testes e perfis das três rodadas](2026-11-30-alpha-cartesian-triangulation-results.jsonl)
 
+## Redução cúbica em volumes suaves maiores
+
+| Volume, H₀–H₂ em um núcleo | Intervalos | Julia anterior | Julia otimizado | FlashCubical 0.1.0 |
+|---|---:|---:|---:|---:|
+| Seis modos independentes 176³ | 310 | 1,258 s | **0,701 s** | 0,741 s |
+| Cinco modos independentes 196³ | 387 | 1,816 s | 1,049 s | **0,975 s** |
+| Uniforme 168³ | 1.731.242 | 3,430 s | 3,470 s | 4,215 s |
+| Bonsai normalizado 128³ | 48.222 | 0,375 s | 0,377 s | 0,449 s |
+
+O caminho que segue as dependências das colunas restantes usa um limite calculado a partir das dimensões do volume e das faces eliminadas pela floresta dual. Isso permite usá-lo em volumes maiores quando os ranks ainda cabem no mapa compacto. No diagnóstico de 176³, das 10.810.625 linhas candidatas de H₁, 83.396 permaneceram após resolver as dependências. Em 196³, foram 114.271 de 14.943.825. A montagem começa por uma lista limitada de colunas e passa aos grupos por grau quando a lista atinge o limite. Com a filtração completa, a enumeração evita consultar novamente o limiar de cada face.
+
+As florestas já ligadas por pares locais podem dispensar a enumeração de candidatos. Quando há poucas raízes e os vetores de pais têm até 24 MiB, a varredura tenta guardar os contatos em ordem estável de grau com memória limitada. Se o limite for ultrapassado, volta ao agrupamento denso. Em 196³, o agrupamento denso terminou antes da coleta esparsa nos oito blocos da comparação direta. A varredura em blocos de bits teve efeito inconclusivo. O desenrolamento do laço dual aumentou as alocações e a latência.
+
+Em 176³, Julia ficou à frente do FlashCubical em cinco dos seis blocos. O intervalo de 95% da razão pareada dos tempos ficou entre 0,922 e 0,977. Em 196³, o FlashCubical liderou os seis blocos. As alocações gerenciadas subiram de 390,42 para 423,18 MB em 176³ e de 538,81 para 557,42 MB em 196³. No controle uniforme e no Bonsai, os intervalos pareados entre as duas revisões Julia incluíram 1.
+
+O menor bloco da tabela durou 1,064 s. Os extremos dos intervalos coincidiram com o FlashCubical, e as revisões Julia preservaram também a ordem e as localizações. Dez controles com limiares, cortes de persistência e dimensões diferentes produziram a mesma saída localizada entre revisões. As suítes direcionadas passaram 6.010 verificações em Julia 1.12.5 e 6.012 em Julia 1.10.10. [Amostras, sementes, assinaturas e testes](2026-11-30-cubical-large-smooth-results.jsonl) · [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -469,6 +486,7 @@ Julia venceu os seis blocos de ambas as entradas contra o GUDHI. Na grade, os ex
 | TDARipserer.jl | `04a3ef4` | Triangulação direta para grades Alpha 3D certificadas |
 | TDARipserer.jl | `2b3c798` | Índice de cofacetas e redução dual de Alpha com `Int128` |
 | TDARipserer.jl | `3b2de3a` | Codificação e decodificação de tetraedros com índices `Int64` grandes |
+| TDARipserer.jl | `d9e7a2b` | Redução cúbica por dependências em volumes maiores e seleção adaptativa de colunas |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
