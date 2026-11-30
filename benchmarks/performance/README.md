@@ -3,15 +3,15 @@
 See the [cross-framework audit](../../PERFORMANCE_ROADMAP.md#cross-framework-audit--26-november-2026)
 for the matched timings and remaining bottlenecks.
 
-On Linux with cgroup v2 and a systemd user session, launch benchmark recipes
-with `run-bounded.sh`. It verifies a 2 GiB hard limit for the entire process
+On Linux with cgroup v2 and a systemd user session, use the `bench` function
+below to launch fixture generation, package builds, and benchmark commands.
+`run-bounded.sh` verifies a 1 GiB hard limit by default for the entire process
 tree, disables swap for that tree, and requires 12 GiB of available RAM before
 starting. A per-user lock allows one run at a time. Each run can take up to ten
-minutes. For a recipe with several commands, pass `bash recipe.sh` to the
-launcher so fixture generation, the peer runners, and result verification
-share the same limit. Use `JULIATDA_BENCHMARK_MEMORY_GIB=3` or `4` for a
-fixture with a measured peak above 2 GiB. Reduce the fixture size if a process
-group reaches its limit.
+minutes. Use fresh processes and smaller fixtures if a recipe exceeds these
+limits. Historical runs that used a larger memory budget can set
+`JULIATDA_BENCHMARK_MEMORY_GIB` explicitly to `2`, `3`, or `4` on a machine
+with enough RAM.
 
 Use sibling checkouts of JuliaTDA and the dependency packages. From the workspace
 root, resolve them with JuliaTDA's local source setup.
@@ -20,9 +20,9 @@ root, resolve them with JuliaTDA's local source setup.
 B=JuliaTDA.jl/benchmarks/performance
 bench() { "$B/run-bounded.sh" "$@"; }
 bench julia --project=JuliaTDA.jl JuliaTDA.jl/scripts/setup.jl --local
-python3.11 -m venv /tmp/juliatda-bench-venv
+bench python3.11 -m venv /tmp/juliatda-bench-venv
 . /tmp/juliatda-bench-venv/bin/activate
-python -m pip install numpy==2.4.6 giotto-ph==0.2.4 cripser==0.0.38
+bench python -m pip install numpy==2.4.6 giotto-ph==0.2.4 cripser==0.0.38
 OUT=/tmp/juliatda-bench
 bench python "$B/run.py" "$OUT" --sweep --record-peer-mismatches
 ```
@@ -70,7 +70,7 @@ by Ripser.py, and Perseus's point-cloud API. These timings include index and
 graph construction.
 
 ```sh
-python -m pip install ripser==0.6.15 gudhi==3.13.0 perseus-tda==6.1.0
+bench python -m pip install ripser==0.6.15 gudhi==3.13.0 perseus-tda==6.1.0
 bench python "$B/run.py" "$OUT/extended" --extended-peers --record-peer-mismatches
 ```
 
@@ -82,7 +82,7 @@ RIPSER=/tmp/juliatda-upstream-ripser
 git clone https://github.com/Ripser/ripser.git "$RIPSER"
 git -C "$RIPSER" checkout 01add51ff64aaf40889483260cc5c3b7d0f2a1e7
 git -C "$RIPSER" submodule update --init --recursive
-c++ -std=c++11 -O3 -DNDEBUG -DUSE_ROBINHOOD_HASHMAP -I "$RIPSER" \
+bench c++ -std=c++11 -O3 -DNDEBUG -DUSE_ROBINHOOD_HASHMAP -I "$RIPSER" \
     "$B/ripser_native.cpp" -o "$RIPSER/ripser-native"
 bench python "$B/run.py" "$OUT/native" --extended-peers \
     --ripser-cpp "$RIPSER/ripser-native" --record-peer-mismatches
@@ -98,7 +98,7 @@ FlashCubical provides a second specialized vertex-valued cubical baseline.
 This command builds the Python extension from the benchmarked revision.
 
 ```sh
-python -m pip install 'git+https://github.com/T-prog123/FlashCubical.git@eaff91f54a126eed48170cdf1d92fef20537bec9'
+bench python -m pip install 'git+https://github.com/T-prog123/FlashCubical.git@eaff91f54a126eed48170cdf1d92fef20537bec9'
 bench python "$B/run.py" "$OUT/flash" --workload lena --workload volume \
     --flash-cubical --method cubical-union-find --method flash-cubical
 ```
@@ -138,7 +138,7 @@ Generate both with the same seed and NumPy version as in the results.
 ```sh
 mkdir -p "$OUT/rips-heldout"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-python - "$OUT/rips-heldout" <<'PY'
+bench python - "$OUT/rips-heldout" <<'PY'
 from pathlib import Path
 import sys
 
@@ -169,9 +169,9 @@ for case in 'o3-heldout 2048 1.8' 'sphere-heldout 900 0.72'; do
 $case
 EOF
     prefix="$OUT/rips-heldout/$name"
-    taskset -c 10,12 julia --project=JuliaTDA.jl -t 2 "$B/bench.jl" rips \
+    bench taskset -c 10,12 julia --project=JuliaTDA.jl -t 2 "$B/bench.jl" rips \
         parallel-iterated-collapse "$prefix.bin" - "$prefix-julia.tsv" "$n" 3 "$radius" 9
-    taskset -c 10,12 python "$B/peers.py" rips perseus \
+    bench taskset -c 10,12 python "$B/peers.py" rips perseus \
         "$prefix.bin" "$prefix-perseus.tsv" "$n" 3 "$radius" 2 9
 done
 ```
@@ -182,9 +182,9 @@ for a collapse method. The six-pass comparison uses the following commands.
 
 ```sh
 prefix="$OUT/rips-heldout/o3-heldout"
-taskset -c 8,14 julia --startup-file=no --project=JuliaTDA.jl -t 2 "$B/bench.jl" rips \
+bench taskset -c 8,14 julia --startup-file=no --project=JuliaTDA.jl -t 2 "$B/bench.jl" rips \
     parallel-iterated-collapse "$prefix.bin" - "$prefix-julia-6.tsv" 2048 3 1.8 9 6
-taskset -c 8,14 python "$B/peers.py" rips perseus \
+bench taskset -c 8,14 python "$B/peers.py" rips perseus \
     "$prefix.bin" "$prefix-perseus-2.tsv" 2048 3 1.8 2 9
 ```
 
@@ -195,16 +195,16 @@ comparison. For C++ Ripser, use the [native build above](#additional-cpu-peers).
 ```sh
 mkdir -p "$OUT/rips-heldout"
 prefix="$OUT/rips-heldout/dragon"
-julia --startup-file=no --project=JuliaTDA.jl "$B/bench.jl" prepare rips \
+bench julia --startup-file=no --project=JuliaTDA.jl "$B/bench.jl" prepare rips \
     TDARipserer.jl/benchmark/data/dragon2000.pts "$prefix.bin" 2000
-taskset -c 10 julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" rips \
+bench taskset -c 10 julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" rips \
     iterated-collapse "$prefix.bin" - "$prefix-julia.tsv" 2000 2 0.024 9 3
 for peer in perseus giotto-collapse gudhi-collapse ripser-py; do
-    taskset -c 10 python "$B/peers.py" rips "$peer" "$prefix.bin" \
+    bench taskset -c 10 python "$B/peers.py" rips "$peer" "$prefix.bin" \
         "$prefix-$peer.tsv" 2000 2 0.024 1 9
 done
 for sample in 0 1 2 3 4 5 6 7 8 9; do
-    taskset -c 10 "$RIPSER/ripser-native" "$prefix.bin" 2000 2 0.024 >"$prefix-native-$sample.txt"
+    bench taskset -c 10 "$RIPSER/ripser-native" "$prefix.bin" 2000 2 0.024 >"$prefix-native-$sample.txt"
 done
 ```
 
@@ -219,7 +219,7 @@ three.
 ```sh
 mkdir -p "$OUT"
 BASELINE=/path/to/baseline/JuliaTDA.jl
-python "$B/scale_rips.py" "$OUT/rips-scale" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-scale" --baseline-project "$BASELINE" \
     --cpus 10,12 >"$OUT/rips-scale.jsonl"
 ```
 
@@ -252,19 +252,19 @@ seed. The runner reuses any matrix already in that directory.
 The worker-only rerun uses Julia 1.12's explicit `-t 2,0` setting.
 
 ```sh
-python "$B/scale_rips.py" "$OUT/rips-keys-o3-2048" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-keys-o3-2048" --baseline-project "$BASELINE" \
     --case o3-heldout --fixture-seed 20261126 --cpus 0,2 --samples-per-block 8 \
     >"$OUT/rips-keys-o3-2048.jsonl"
-python "$B/scale_rips.py" "$OUT/rips-keys-sphere-4096" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-keys-sphere-4096" --baseline-project "$BASELINE" \
     --case sphere-4096 --cpus 10,12 --samples-per-block 5 \
     >"$OUT/rips-keys-sphere-4096.jsonl"
-python "$B/scale_rips.py" "$OUT/rips-keys-o3-8192" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-keys-o3-8192" --baseline-project "$BASELINE" \
     --case o3-8192 --fixture-seed 20261128 --passes 10 --cpus 8,14 \
     >"$OUT/rips-keys-o3-8192.jsonl"
-python "$B/scale_rips.py" "$OUT/rips-keys-o3-8192-workers" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-keys-o3-8192-workers" --baseline-project "$BASELINE" \
     --case o3-8192 --fixture-seed 20261128 --passes 10 --cpus 10,12 \
     --no-interactive-thread >"$OUT/rips-keys-o3-8192-workers.jsonl"
-python "$B/scale_rips.py" "$OUT/rips-keys-o3-11264" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-keys-o3-11264" --baseline-project "$BASELINE" \
     --case o3-11264 --fixture-seed 20261129 --cpus 24,28 --samples-per-block 2 \
     >"$OUT/rips-keys-o3-11264.jsonl"
 ```
@@ -274,7 +274,7 @@ baseline checkout. The 12,288-point case selects Int128 simplex indices
 and uses ten backward passes for both Julia arms.
 
 ```sh
-python "$B/scale_rips.py" "$OUT/rips-later-o3-12288" --baseline-project "$BASELINE" \
+bench python "$B/scale_rips.py" "$OUT/rips-later-o3-12288" --baseline-project "$BASELINE" \
     --case o3-12288 --fixture-seed 20261129 --cpus 0,2 --samples-per-block 2 \
     --no-interactive-thread >"$OUT/rips-later-o3-12288.jsonl"
 ```
@@ -284,10 +284,10 @@ The one-core peer comparison reuses the 4,096-point sphere matrix.
 ```sh
 MATRIX="$OUT/rips-keys-sphere-4096/sphere-4096.bin"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-taskset -c 8 julia --startup-file=no -t1 --project=JuliaTDA.jl "$B/bench.jl" \
+bench taskset -c 8 julia --startup-file=no -t1 --project=JuliaTDA.jl "$B/bench.jl" \
     rips iterated-collapse "$MATRIX" - "$OUT/sphere-julia.tsv" 4096 3 0.4 5 3
 for peer in perseus giotto-collapse gudhi-collapse; do
-    taskset -c 8 python "$B/peers.py" rips "$peer" "$MATRIX" \
+    bench taskset -c 8 python "$B/peers.py" rips "$peer" "$MATRIX" \
         "$OUT/sphere-$peer.tsv" 4096 3 0.4 1 5
 done
 ```
@@ -305,7 +305,7 @@ for run in 'o3-heldout 12 10,12 6' 'sphere-4096 5 10,12 3' 'o3-8192 3 10,12 10' 
     read -r fixture samples cpus passes <<EOF
 $run
 EOF
-    python "$B/scale_rips.py" "$OUT/validation-$fixture" --case "$fixture" \
+    bench python "$B/scale_rips.py" "$OUT/validation-$fixture" --case "$fixture" \
         --fixture-seed 20261126 --samples-per-block "$samples" --passes "$passes" \
         --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_VALIDATION" \
         --julia-project "$AFTER_RIPS_VALIDATION" >"$OUT/validation-$fixture.jsonl"
@@ -328,7 +328,7 @@ for run in 'sphere-4096-sparse 24 8,14' 'sphere-4096 5 4,6'; do
     read -r fixture samples cpus <<EOF
 $run
 EOF
-    python "$B/scale_rips.py" "$OUT/compact-$fixture" --case "$fixture" \
+    bench python "$B/scale_rips.py" "$OUT/compact-$fixture" --case "$fixture" \
         --fixture-seed 20261126 --samples-per-block "$samples" \
         --cpus "$cpus" --no-interactive-thread --baseline-project "$AFTER_RIPS_VALIDATION" \
         --julia-project "$AFTER_RIPS_COMPACT" >"$OUT/compact-$fixture.jsonl"
@@ -353,7 +353,7 @@ for run in 'sphere-4096 8 0,2 3' 'o3-4096 5 4,6 6' 'o3-8192 3 8,14 10' \
     read -r fixture samples cpus passes <<EOF
 $run
 EOF
-    python "$B/scale_rips.py" "$OUT/rank-scale-$fixture" --case "$fixture" \
+    bench python "$B/scale_rips.py" "$OUT/rank-scale-$fixture" --case "$fixture" \
         --fixture-seed 20261126 --samples-per-block "$samples" --passes "$passes" \
         --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_RANK_SCALE" \
         --julia-project "$AFTER_RIPS_RANK_SCALE" >"$OUT/rank-scale-$fixture.jsonl"
@@ -379,7 +379,7 @@ for run in 'sphere-4096 8 0,2 3' 'sphere-4096-sparse 24 4,6 3' \
     read -r fixture samples cpus passes <<EOF
 $run
 EOF
-    python "$B/scale_rips.py" "$OUT/preparation-$fixture" --case "$fixture" \
+    bench python "$B/scale_rips.py" "$OUT/preparation-$fixture" --case "$fixture" \
         --fixture-seed 20261126 --samples-per-block "$samples" --passes "$passes" \
         --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_PREP" \
         --julia-project "$AFTER_RIPS_PREP" >"$OUT/preparation-$fixture.jsonl"
@@ -403,7 +403,7 @@ for run in 'o3-8192 3 0,2' 'o3-12288 2 10,12'; do
     read -r fixture samples cpus <<EOF
 $run
 EOF
-    python "$B/scale_rips.py" "$OUT/merge-$fixture" --resident --case "$fixture" \
+    bench python "$B/scale_rips.py" "$OUT/merge-$fixture" --resident --case "$fixture" \
         --fixture-seed 20261126 --samples-per-block "$samples" --passes 10 \
         --cpus "$cpus" --no-interactive-thread --baseline-project "$BEFORE_RIPS_MERGE" \
         --julia-project "$AFTER_RIPS_MERGE" >"$OUT/merge-$fixture.jsonl"
@@ -438,7 +438,7 @@ Resolve `BEFORE_RIPS_GRADE_SORT` at TDARipserer `ee1b06a` and
 same 4,096-point Float32 sphere matrix and seed for both cutoffs.
 
 ```sh
-python "$B/scale_rips.py" "$OUT/rips-grade-sort" --resident \
+bench python "$B/scale_rips.py" "$OUT/rips-grade-sort" --resident \
     --case sphere-4096-sparse --case sphere-4096 --fixture-seed 20261126 \
     --cpus 0,2 --samples-per-block 22 --passes 10 --no-interactive-thread \
     --baseline-project "$BEFORE_RIPS_GRADE_SORT" \
@@ -463,11 +463,11 @@ four Julia threads for both revisions. The earlier preparation uses two
 of those workers.
 
 ```sh
-python "$B/scale_rips.py" "$OUT/rips-quarters" --resident --case o3-8192 \
+bench python "$B/scale_rips.py" "$OUT/rips-quarters" --resident --case o3-8192 \
     --baseline-project "$BEFORE_RIPS_QUARTERS" --julia-project "$AFTER_RIPS_QUARTERS" \
     --cpus 0,2,10,14 --threads 4 --samples-per-block 3 --passes 10 \
     --fixture-seed 20261126 --no-interactive-thread
-python "$B/scale_rips.py" "$OUT/rips-quarters-large" --resident --case o3-12288 \
+bench python "$B/scale_rips.py" "$OUT/rips-quarters-large" --resident --case o3-12288 \
     --baseline-project "$BEFORE_RIPS_QUARTERS" --julia-project "$AFTER_RIPS_QUARTERS" \
     --cpus 4,6,10,14 --threads 4 --samples-per-block 2 --passes 10 \
     --fixture-seed 20261126 --no-interactive-thread
@@ -500,7 +500,7 @@ Run the combined comparison with `AFTER_RIPS_FRONTIER` resolved at
 `8f9520f` and `BEFORE_RIPS_GRADE_SORT` resolved at `ee1b06a`.
 
 ```sh
-PYTHONPATH="$B" python -c '
+bench env PYTHONPATH="$B" python -c '
 import scale_rips
 scale_rips.CASES["o3-8192-sparse"] = (8192, 0.65, 10, "Int")
 scale_rips.main()
@@ -527,7 +527,7 @@ For the integrated comparison use `5e290f5` as `BEFORE_TILED_RIPS`,
 `2b0a131` as `AFTER_TILED_RIPS`, and Perseus 6.1.0.
 
 ```sh
-python "$B/scale_rips.py" "$OUT/tiled-rips-integrated" --resident --case o3-12288 \
+bench python "$B/scale_rips.py" "$OUT/tiled-rips-integrated" --resident --case o3-12288 \
     --baseline-project "$BEFORE_TILED_RIPS" --julia-project "$AFTER_TILED_RIPS" \
     --cpus 0,2,10,14 --threads 4 --samples-per-block 2 --passes 10 \
     --fixture-seed 20261126 --no-interactive-thread
@@ -584,7 +584,7 @@ order for the smaller cases.
 DATA="$OUT/bottleneck"
 mkdir -p "$DATA"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-taskset -c 30 python - "$DATA" <<'PY'
+bench taskset -c 30 python - "$DATA" <<'PY'
 from pathlib import Path
 from time import perf_counter
 import sys
@@ -606,7 +606,7 @@ for _ in range(5):
     print(perf_counter() - start, value)
     assert value == expected
 PY
-taskset -c 30 julia --startup-file=no -t1 --project=JuliaTDA.jl - "$DATA" <<'JL'
+bench taskset -c 30 julia --startup-file=no -t1 --project=JuliaTDA.jl - "$DATA" <<'JL'
 using TDAPersistenceDiagrams
 function load_diagram(root, side)
     points = read!(joinpath(root, "matching-4096-$side.bin"), Matrix{Float64}(undef, 2, 4096))
@@ -631,8 +631,8 @@ the complete assignments and their exact maximum cost after each call.
 Each of six alternating blocks discards its first timed call as warm-up.
 
 ```sh
-python -m pip install oineus==0.9.31
-python "$B/compare_bottleneck_matching.py" \
+bench python -m pip install oineus==0.9.31
+bench python "$B/compare_bottleneck_matching.py" \
     "$OUT/bottleneck/matching-4096-left.bin" "$OUT/bottleneck/matching-4096-right.bin" \
     --cpu 8 >"$OUT/bottleneck-matching-4096.jsonl"
 ```
@@ -642,7 +642,7 @@ To reproduce the H₀ comparison, generate the 8,192-point worker-only and
 optimized block for each, preserving its two essential intervals.
 
 ```sh
-python - "$OUT" <<'PY'
+bench python - "$OUT" <<'PY'
 from pathlib import Path
 import sys
 import numpy as np
@@ -659,7 +659,7 @@ for n, side, folder in (
     rng.shuffle(points)
     points.tofile(root / f"matching-o3-h0-{side}.bin")
 PY
-python "$B/compare_bottleneck_matching.py" \
+bench python "$B/compare_bottleneck_matching.py" \
     "$OUT/matching-o3-h0-left.bin" "$OUT/matching-o3-h0-right.bin" \
     --cpu 12 --samples 2 >"$OUT/bottleneck-matching-o3-h0.jsonl"
 ```
@@ -696,16 +696,16 @@ cost of each returned assignment. Each block and engine starts with one
 untimed call and one discarded warm-up sample.
 
 ```sh
-python -m pip install numpy==2.4.6 scipy==1.17.1 gudhi==3.13.0 POT==0.9.6.post1
+bench python -m pip install numpy==2.4.6 scipy==1.17.1 gudhi==3.13.0 POT==0.9.6.post1
 DATA="$OUT/bottleneck"
 for params in '1 inf' '2 2'; do
     read -r p q <<<"$params"
-    python "$B/compare_bottleneck_matching.py" \
+    bench python "$B/compare_bottleneck_matching.py" \
         "$DATA/matching-4096-left.bin" "$DATA/matching-4096-right.bin" \
         --cpu 8 --samples 2 --wasserstein "$p" "$q" >"$OUT/wasserstein-4096-w$p.jsonl"
 done
 
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 import numpy as np
@@ -721,7 +721,7 @@ PY
 
 for params in '1 inf 8' '2 2 4'; do
     read -r p q batch <<<"$params"
-    python "$B/compare_bottleneck_matching.py" \
+    bench python "$B/compare_bottleneck_matching.py" \
         "$DATA/matching-unbalanced-left.bin" "$DATA/matching-unbalanced-right.bin" \
         --cpu 8 --samples 2 --batch-size "$batch" --wasserstein "$p" "$q" \
         >"$OUT/wasserstein-unbalanced-w$p.jsonl"
@@ -736,7 +736,7 @@ for side in left right; do
     dd if="$OUT/matching-bonsai-h1-$side.bin" \
         of="$DATA/matching-bonsai-4096-$side.bin" bs=65536 count=1 status=none
 done
-python "$B/compare_bottleneck_matching.py" \
+bench python "$B/compare_bottleneck_matching.py" \
     "$DATA/matching-bonsai-4096-left.bin" "$DATA/matching-bonsai-4096-right.bin" \
     --cpu 14 --samples 2 --wasserstein 1 inf >"$OUT/wasserstein-bonsai-w1.jsonl"
 ```
@@ -755,7 +755,7 @@ when essential intervals are interleaved. The Julia-only scale test keeps
 the original index order and replicates each diagram 32 times.
 
 ```sh
-python - "$OUT" <<'PY'
+bench python - "$OUT" <<'PY'
 from pathlib import Path
 import sys
 import numpy as np
@@ -774,17 +774,17 @@ for side, deaths in (("left", x), ("right", x + 2.0**-22)):
     rng.shuffle(points)
     points.tofile(root / f"distinct-200k-{side}.bin")
 PY
-python "$B/compare_bottleneck_matching.py" \
+bench python "$B/compare_bottleneck_matching.py" \
     "$OUT/o3-essentials-last-left.bin" "$OUT/o3-essentials-last-right.bin" \
     --cpu 8 --samples 2 --julia-batch-size 64 --wasserstein 1 inf \
     >"$OUT/o3-w1-flow.jsonl"
-python "$B/compare_bottleneck_matching.py" \
+bench python "$B/compare_bottleneck_matching.py" \
     "$OUT/o3-essentials-last-left.bin" "$OUT/o3-essentials-last-right.bin" \
     --cpu 14 --samples 2 --wasserstein 2 2 >"$OUT/o3-w2.jsonl"
-taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
+bench taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
     "$B/bench_bottleneck_matching.jl" \
     "$OUT/o3-replicated-32-left.bin" "$OUT/o3-replicated-32-right.bin" 7 1 Inf
-taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
+bench taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
     "$B/bench_bottleneck_matching.jl" \
     "$OUT/distinct-200k-left.bin" "$OUT/distinct-200k-right.bin" 5 1 Inf 4
 ```
@@ -800,12 +800,12 @@ the dyadic cases. The complete Bonsai run batches 24 calls in Julia.
 ```sh
 for params in '1 inf 8' '2 2 10'; do
     read -r p q cpu <<<"$params"
-    python "$B/compare_bottleneck_matching.py" \
+    bench python "$B/compare_bottleneck_matching.py" \
         "$OUT/bottleneck/matching-4096-left.bin" "$OUT/bottleneck/matching-4096-right.bin" \
         --cpu "$cpu" --samples 2 --previous-project "$PREVIOUS_PROJECT" \
         --wasserstein "$p" "$q" >"$OUT/sparse-wasserstein-4096-w$p.jsonl"
 done
-python "$B/compare_bottleneck_matching.py" \
+bench python "$B/compare_bottleneck_matching.py" \
     "$OUT/matching-bonsai-h1-left.bin" "$OUT/matching-bonsai-h1-right.bin" \
     --cpu 12 --samples 1 --julia-batch-size 24 --wasserstein 1 inf \
     >"$OUT/sparse-wasserstein-bonsai-full.jsonl"
@@ -818,7 +818,7 @@ to check the whole assignment. Julia receives the shuffled diagrams
 without group labels.
 
 ```sh
-python - "$OUT" "$B" <<'PY'
+bench python - "$OUT" "$B" <<'PY'
 from pathlib import Path
 import sys
 import numpy as np
@@ -848,7 +848,7 @@ for p, q in ((1, np.inf), (2, 2)):
 PY
 for params in '1 inf 8' '2 2 4'; do
     read -r p q batch <<<"$params"
-    taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
+    bench taskset -c 12 julia --startup-file=no -t1 --project=JuliaTDA.jl \
         "$B/bench_bottleneck_matching.jl" \
         "$OUT/matching-clustered-left.bin" "$OUT/matching-clustered-right.bin" 7 "$p" "$q" "$batch"
 done
@@ -987,7 +987,7 @@ Use `--workload lena --workload volume --sweep` for the image sizes and the
 ```sh
 DATA="$OUT/cubical-follow-up"
 mkdir -p "$DATA"
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1015,11 +1015,11 @@ for case in 'bonsai 64' 'bonsai128 128' 'noise 46' 'gaussian64 64'; do
     read -r fixture size <<EOF
 $case
 EOF
-    julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+    bench julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
         volume cubical-union-find "$DATA/$fixture.bin" unused "$DATA/$fixture-julia.tsv" \
         "$size" 2 inf 5
     for peer in flash-cubical cripser-locations; do
-        python "$B/peers.py" volume "$peer" "$DATA/$fixture.bin" "$DATA/$fixture-$peer.tsv" \
+        bench python "$B/peers.py" volume "$peer" "$DATA/$fixture.bin" "$DATA/$fixture-$peer.tsv" \
             "$size" 2 inf 1 5
     done
 done
@@ -1063,7 +1063,7 @@ The runner uses one cold call, one warm-up and one reported call in each
 of six blocks. Linux peak RSS includes process startup and all three calls.
 
 ```sh
-python "$B/compare_cubical_memory.py" "$DATA/uniform192.bin" 192 2589163 \
+bench python "$B/compare_cubical_memory.py" "$DATA/uniform192.bin" 192 2589163 \
     --cpu 14 --previous-project "$BEFORE_CUBICAL" --julia-project JuliaTDA.jl \
     >"$OUT/cubical-workspace-uniform192.jsonl"
 ```
@@ -1083,7 +1083,7 @@ separate stage probes start from an explicitly constructed, fully expanded
 `Cubical`.
 
 ```sh
-julia --startup-file=no --project=JuliaTDA.jl -t 2 "$B/bench.jl" \
+bench julia --startup-file=no --project=JuliaTDA.jl -t 2 "$B/bench.jl" \
     volume cubical-union-find "$DATA/bonsai128.bin" unused "$DATA/bonsai128-julia-2t.tsv" \
     128 2 inf 5
 ```
@@ -1092,7 +1092,7 @@ The byte-valued benchmark uses the same Bonsai grades. Save the bytes before
 timing so both arms start with the same in-memory UInt8 volume.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1104,10 +1104,10 @@ byte_grades = grades.astype(np.uint8)
 assert np.array_equal(grades, byte_grades)
 byte_grades.tofile(directory / "bonsai128-byte.bin")
 PY
-julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+bench julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
     volume-byte cubical-union-find "$DATA/bonsai128-byte.bin" unused "$DATA/bonsai128-byte-julia.tsv" \
     128 2 255 5
-python "$B/peers.py" volume-byte flash-cubical "$DATA/bonsai128-byte.bin" \
+bench python "$B/peers.py" volume-byte flash-cubical "$DATA/bonsai128-byte.bin" \
     "$DATA/bonsai128-byte-flash.tsv" 128 2 255 1 5
 ```
 
@@ -1116,9 +1116,9 @@ Float64 uniform and Gaussian noise. Use the same commands with `image` as the wo
 `1` as the maximum homology dimension.
 
 ```sh
-julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+bench julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
     prepare image TDARipserer.jl/benchmark/data/lena2048.dipha "$DATA/lena2048.bin" 2048
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 import numpy as np
@@ -1131,10 +1131,10 @@ for case in 'lena2048 2048' 'noise512 512' 'gaussian1024 1024'; do
     read -r fixture size <<EOF
 $case
 EOF
-    julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+    bench julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
         image cubical-union-find "$DATA/$fixture.bin" unused "$DATA/$fixture-julia.tsv" \
         "$size" 1 inf 5
-    python "$B/peers.py" image flash-cubical "$DATA/$fixture.bin" "$DATA/$fixture-flash.tsv" \
+    bench python "$B/peers.py" image flash-cubical "$DATA/$fixture.bin" "$DATA/$fixture-flash.tsv" \
         "$size" 1 inf 1 5
 done
 ```
@@ -1148,13 +1148,13 @@ active Python environment. Load both Julia environments once so the
 timed processes reuse the existing package caches.
 
 ```sh
-julia --startup-file=no -t1 --project="$BEFORE_PRECOMPILE" -e 'using TDARipserer'
-julia --startup-file=no -t1 --project=JuliaTDA.jl -e 'using TDARipserer'
+bench julia --startup-file=no -t1 --project="$BEFORE_PRECOMPILE" -e 'using TDARipserer'
+bench julia --startup-file=no -t1 --project=JuliaTDA.jl -e 'using TDARipserer'
 
-python "$B/compare_cubical_memory.py" "$DATA/gaussian96.bin" 96 321629 \
+bench python "$B/compare_cubical_memory.py" "$DATA/gaussian96.bin" 96 321629 \
     --cpu 8 --cold-only --previous-project "$BEFORE_PRECOMPILE" \
     --julia-project JuliaTDA.jl >"$OUT/cubical-gaussian96-first-call.jsonl"
-python "$B/compare_cubical_memory.py" "$DATA/uniform192.bin" 192 2589163 \
+bench python "$B/compare_cubical_memory.py" "$DATA/uniform192.bin" 192 2589163 \
     --cpu 14 --cold-only --previous-project "$BEFORE_PRECOMPILE" \
     --julia-project JuliaTDA.jl >"$OUT/cubical-uniform192-first-call.jsonl"
 ```
@@ -1171,7 +1171,7 @@ environment once as above. Generate the held-out uniform fixture and
 run the same six-block comparison.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1179,7 +1179,7 @@ import numpy as np
 
 np.random.default_rng(526107).random(208**3).tofile(Path(sys.argv[1]) / "uniform208.bin")
 PY
-python "$B/compare_cubical_memory.py" "$DATA/uniform208.bin" 208 3293780 \
+bench python "$B/compare_cubical_memory.py" "$DATA/uniform208.bin" 208 3293780 \
     --cpu 12 --cold-only --previous-project "$BEFORE_WIDE_TREE" \
     --julia-project JuliaTDA.jl >"$OUT/cubical-uniform208-first-call.jsonl"
 ```
@@ -1191,7 +1191,7 @@ same 208³ fixture and generate the 256³ uniform fixture below. Load both
 environments once before timing.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1199,10 +1199,10 @@ import numpy as np
 
 np.random.default_rng(621753).random(256**3).tofile(Path(sys.argv[1]) / "uniform256.bin")
 PY
-python "$B/compare_cubical_memory.py" "$DATA/uniform208.bin" 208 3293780 \
+bench python "$B/compare_cubical_memory.py" "$DATA/uniform208.bin" 208 3293780 \
     --cpu 12 --cold-only --previous-project "$BEFORE_CUBICAL_MEMORY" \
     --julia-project JuliaTDA.jl >"$OUT/cubical-memory-uniform208.jsonl"
-python "$B/compare_cubical_memory.py" "$DATA/uniform256.bin" 256 6145975 \
+bench python "$B/compare_cubical_memory.py" "$DATA/uniform256.bin" 256 6145975 \
     --cpu 10 --cold-only --previous-project "$BEFORE_CUBICAL_MEMORY" \
     --julia-project JuliaTDA.jl >"$OUT/cubical-memory-uniform256.jsonl"
 ```
@@ -1221,7 +1221,7 @@ environment and warm the Julia package caches before timing both source
 revisions.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1236,10 +1236,10 @@ for case in 'uniform208 208 3293780' 'uniform256 256 6145975' 'bonsai128 128 482
     read -r fixture side intervals <<EOF
 $case
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --cpu 10 --cold-only --previous-project "$BEFORE_COMPACT" --julia-project "$COMPACT_PROJECT" \
         >"$OUT/compact-$fixture.jsonl"
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --cpu 10 --verify-only --previous-project "$BEFORE_COMPACT" --julia-project "$COMPACT_PROJECT" \
         >>"$OUT/compact-$fixture.jsonl"
 done
@@ -1273,7 +1273,7 @@ the additional byte-valued control, generate integer grades in a
 Float64 volume using NumPy 2.4.6.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1287,7 +1287,7 @@ for case in 'bonsai128 128 48222' 'quantized160 160 1485218' 'uniform208 208 329
     read -r fixture side intervals <<EOF
 $case
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --cpu 10 --previous-project "$BEFORE_CUBICAL_SPARSE_RANKS" --cold-only \
         >"$OUT/sparse-ranks-$fixture.jsonl"
 done
@@ -1316,7 +1316,7 @@ Bonsai 128³ and uniform 208³ fixtures, and generate two smaller
 Float64 volumes with NumPy 2.4.6.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1334,7 +1334,7 @@ for case in 'bonsai128 128 48222' 'bonsai64-normalized 64 10912' 'float46 46 348
     read -r fixture side intervals <<EOF
 $case
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --cpu 10 --previous-project "$BEFORE_CUBICAL_STARTUP" --cold-only \
         >"$OUT/cubical-startup-$fixture.jsonl"
 done
@@ -1363,7 +1363,7 @@ Reuse the uniform 46³ and normalized Bonsai
 64³ inputs above. Generate the uniform 128³ input with NumPy 2.4.6.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1376,7 +1376,7 @@ for case in 'float46 46 34857 8' 'bonsai64-normalized 64 10912 8' 'float128 128 
     read -r fixture side intervals samples <<EOF
 $case
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --cpu 10 --previous-project "$BEFORE_CUBICAL_REUSE" --samples "$samples" \
         >"$OUT/cubical-reuse-$fixture.jsonl"
 done
@@ -1401,7 +1401,7 @@ the uniform 96³ input from the same Float32 samples and save them
 as Float64.
 
 ```sh
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1415,7 +1415,7 @@ for case in 'float96-converted 96 321963' 'float128 128 763380'; do
     read -r fixture side intervals <<EOF
 $case
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --cpu 12,14 --julia-threads 2 --previous-project "$BEFORE_CUBICAL_REUSE" \
         --samples 2 >"$OUT/cubical-reuse-$fixture-two-core.jsonl"
 done
@@ -1436,10 +1436,10 @@ for case in 'float46 46 34857 8' 'bonsai64-normalized 64 10912 8' 'float128 128 
     read -r fixture side intervals samples <<EOF
 $case
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --previous-project "$BEFORE_CUBICAL_SCRATCH" --julia-project "$AFTER_CUBICAL_SCRATCH" \
         --cpu 10 --samples "$samples" >"$OUT/cubical-scratch-$fixture.jsonl"
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --previous-project "$BEFORE_CUBICAL_SCRATCH" --julia-project "$AFTER_CUBICAL_SCRATCH" \
         --cpu 10 --verify-only >"$OUT/cubical-scratch-$fixture-verified.jsonl"
 done
@@ -1461,7 +1461,7 @@ for run in 'float46 46 34857 16' 'bonsai64-normalized 64 10912 12'; do
     read -r fixture side intervals samples <<EOF
 $run
 EOF
-    python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
+    bench python "$B/compare_cubical_memory.py" "$DATA/$fixture.bin" "$side" "$intervals" \
         --previous-project "$BEFORE_CUBICAL_PROJECTION" --julia-project "$AFTER_CUBICAL_PROJECTION" \
         --cpu 8 --samples "$samples" >"$OUT/projection-$fixture.jsonl"
 done
@@ -1632,7 +1632,7 @@ uses absolute tolerance `1e-8` and relative tolerance `1e-6` for finite endpoint
 ```sh
 DATA="$OUT/alpha-follow-up"
 mkdir -p "$DATA"
-python - "$DATA" <<'PY'
+bench python - "$DATA" <<'PY'
 from pathlib import Path
 import sys
 
@@ -1649,9 +1649,9 @@ $case
 EOF
     input="TDARipserer.jl/benchmark/data/$source"
     if [ "$fixture" = uniform4096 ]; then input="$DATA/$source"; fi
-    julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+    bench julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
         alpha alpha "$input" unused "$DATA/$fixture-julia.tsv" "$n" "$maxdim" inf 7
-    python "$B/peers.py" alpha gudhi-alpha "$input" "$DATA/$fixture-gudhi.tsv" \
+    bench python "$B/peers.py" alpha gudhi-alpha "$input" "$DATA/$fixture-gudhi.tsv" \
         "$n" "$maxdim" inf 1 7
 done
 ```
@@ -1665,12 +1665,12 @@ the comparison checks all other endpoints, multiplicities and infinite
 deaths against GUDHI in exact mode. The results include each input hash.
 
 ```sh
-python "$B/check_alpha.py" "$OUT/alpha-validation"
+bench python "$B/check_alpha.py" "$OUT/alpha-validation"
 GRID="$OUT/alpha-validation/grid5.pts"
-julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
+bench julia --startup-file=no --project=JuliaTDA.jl -t 1 "$B/bench.jl" \
     alpha alpha "$GRID" unused "$OUT/alpha-grid-julia.tsv" 125 2 inf 7
 for peer in gudhi-alpha gudhi-alpha-exact; do
-    python "$B/peers.py" alpha "$peer" "$GRID" "$OUT/alpha-grid-$peer.tsv" 125 2 inf 1 7
+    bench python "$B/peers.py" alpha "$peer" "$GRID" "$OUT/alpha-grid-$peer.tsv" 125 2 inf 1 7
 done
 ```
 
@@ -1734,9 +1734,9 @@ hashes of the complete merge diagram and the partition up to cluster labels.
 
 ```sh
 git -C ToMATo.jl show '38ba0a6:src/tomato algorithm.jl' >"$OUT/tomato-before.jl"
-python "$B/compare_tomato.py" path 1048576 "$OUT" --cpu 28 --batch 2 \
+bench python "$B/compare_tomato.py" path 1048576 "$OUT" --cpu 28 --batch 2 \
     --previous-source "$OUT/tomato-before.jl" >"$OUT/tomato-path1048576.jsonl"
-python "$B/compare_tomato.py" grid 512 "$OUT" --cpu 28 --batch 3 \
+bench python "$B/compare_tomato.py" grid 512 "$OUT" --cpu 28 --batch 3 \
     --seed 917261 --density continuous --previous-source "$OUT/tomato-before.jl" \
     >"$OUT/tomato-grid512.jsonl"
 ```
@@ -1770,7 +1770,7 @@ for spec in \
     read -r name points dimensions radius fixture seed <<EOF
 $spec
 EOF
-    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/$name" \
+    bench python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/$name" \
         --previous-project "$BEFORE_TOMATO_PIPELINE" --cpu 10 --fixture "$fixture" --seed "$seed" \
         >"$OUT/$name.jsonl"
 done
@@ -1791,7 +1791,7 @@ for spec in \
     read -r name points dimensions radius fixture seed <<EOF
 $spec
 EOF
-    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/grid-$name" \
+    bench python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/grid-$name" \
         --previous-project "$BEFORE_TOMATO_GRID" --cpu 10 --fixture "$fixture" --seed "$seed" \
         >"$OUT/grid-$name.jsonl"
 done
@@ -1829,7 +1829,7 @@ for spec in \
     read -r name points dimensions radius fixture seed <<EOF
 $spec
 EOF
-    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/shared-$name" \
+    bench python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/shared-$name" \
         --previous-project "$BEFORE_TOMATO_SHARED" --cpu 10 --fixture "$fixture" \
         --seed "$seed" --combined >"$OUT/shared-$name.jsonl"
 done
@@ -1859,7 +1859,7 @@ for spec in \
     read -r name points dimensions radius fixture seed cutoff batch <<EOF
 $spec
 EOF
-    python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/basins-$name" \
+    bench python "$B/compare_tomato_pipeline.py" "$points" "$dimensions" "$radius" "$OUT/basins-$name" \
         --previous-project "$BEFORE_TOMATO_BASINS" --cpu 10 --batch "$batch" \
         --fixture "$fixture" --seed "$seed" --combined both --cutoff "$cutoff" \
         >"$OUT/basins-$name.jsonl"
@@ -1900,7 +1900,7 @@ for spec in \
     read -r name points dimensions radius fixture seed repeats <<EOF
 $spec
 EOF
-    python "$B/compare_tomato_cuts.py" "$points" "$dimensions" "$radius" "$OUT/repeated-$name" \
+    bench python "$B/compare_tomato_cuts.py" "$points" "$dimensions" "$radius" "$OUT/repeated-$name" \
         --previous-project "$BEFORE_TOMATO_REPLAY" --cpu 10 --fixture "$fixture" --seed "$seed" \
         --query-repeats "$repeats" >"$OUT/repeated-$name.jsonl"
 done
@@ -1946,11 +1946,11 @@ for spec in \
     read -r name points dimensions radius fixture seed <<EOF
 $spec
 EOF
-    python "$B/compare_tomato_preparation.py" "$points" "$dimensions" "$radius" "$OUT/direct-$name" \
+    bench python "$B/compare_tomato_preparation.py" "$points" "$dimensions" "$radius" "$OUT/direct-$name" \
         --previous-project "$BEFORE_TOMATO_DIRECT" --cpu 10 --fixture "$fixture" --seed "$seed" \
         >"$OUT/direct-$name-warm.jsonl"
     if [ "$name" != large2d ]; then
-        python "$B/compare_tomato_preparation.py" "$points" "$dimensions" "$radius" "$OUT/direct-$name" \
+        bench python "$B/compare_tomato_preparation.py" "$points" "$dimensions" "$radius" "$OUT/direct-$name" \
             --previous-project "$BEFORE_TOMATO_DIRECT" --cpu 10 --fixture "$fixture" --seed "$seed" \
             --cold >"$OUT/direct-$name-cold.jsonl"
     fi
@@ -2001,7 +2001,7 @@ use direct preparation. The runner uses the NumPy fixture and converts the
 raw densities to ranks before the six cuts.
 
 ```sh
-python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/tomato-grid-peer" \
+bench python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/tomato-grid-peer" \
     --previous-project "$BEFORE_TOMATO_GRID" --julia-project "$AFTER_TOMATO_GRID" \
     --previous-direct --cpu 8 --fixture uniform --seed 963211
 ```
@@ -2023,7 +2023,7 @@ partitions, and merge diagrams. The separate peer benchmark compares
 NumPy million-point fixture with rank-transformed densities.
 
 ```sh
-python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/oriented-tomato" \
+bench python "$B/compare_tomato_preparation.py" 1048576 2 .00239 "$OUT/oriented-tomato" \
     --previous-project "$BEFORE_ORIENTED_TOMATO" --julia-project "$AFTER_ORIENTED_TOMATO" \
     --previous-direct --cpu 10 --fixture uniform --seed 963211
 ```
@@ -2041,13 +2041,13 @@ nerve with minimum intersection one. The runner compares every node's
 membership list and all edges within each block.
 
 ```sh
-python "$B/compare_mapper.py" 262144 2 32 "$OUT/mapper-2d" \
+bench python "$B/compare_mapper.py" 262144 2 32 "$OUT/mapper-2d" \
     --previous-project "$BEFORE_MAPPER" --cpu 10 --seed 217403 --batch 4 \
     >"$OUT/mapper-2d.jsonl"
-python "$B/compare_mapper.py" 1048576 1 128 "$OUT/mapper-1d" \
+bench python "$B/compare_mapper.py" 1048576 1 128 "$OUT/mapper-1d" \
     --previous-project "$BEFORE_MAPPER" --cpu 10 --seed 912831 --batch 2 \
     >"$OUT/mapper-1d.jsonl"
-python "$B/compare_mapper.py" 131072 2 24 "$OUT/mapper-annulus" \
+bench python "$B/compare_mapper.py" 131072 2 24 "$OUT/mapper-annulus" \
     --previous-project "$BEFORE_MAPPER" --cpu 10 --seed 605433 --lens annulus --batch 8 \
     >"$OUT/mapper-annulus.jsonl"
 ```
@@ -2076,7 +2076,7 @@ for spec in \
 $spec
 EOF
     dest="$OUT/density-$stage-$points-$dimensions-$lens-$groups"
-    python "$B/compare_mapper.py" "$points" "$dimensions" "$cells" "$dest" \
+    bench python "$B/compare_mapper.py" "$points" "$dimensions" "$cells" "$dest" \
         --previous-project "$BEFORE_DBSCAN" --stage "$stage" --lens "$lens" --groups "$groups" \
         --dbscan-radius "$radius" --min-samples "$samples" --batch "$batch" --seed "$seed" --cpu 10 \
         >"$dest.jsonl"
@@ -2138,17 +2138,17 @@ reference using the same merge rule.
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-julia --project=JuliaTDA.jl -t 8 "$B/sweeps.jl" nerves
-julia --project=JuliaTDA.jl -t 1 "$B/sweeps.jl" radius
-julia --project=JuliaTDA.jl -t 1 "$B/sweeps.jl" tomato
-julia --project=JuliaTDA.jl -t 1 "$B/sweeps.jl" multiparameter
+bench julia --project=JuliaTDA.jl -t 8 "$B/sweeps.jl" nerves
+bench julia --project=JuliaTDA.jl -t 1 "$B/sweeps.jl" radius
+bench julia --project=JuliaTDA.jl -t 1 "$B/sweeps.jl" tomato
+bench julia --project=JuliaTDA.jl -t 1 "$B/sweeps.jl" multiparameter
 for t in 1 2 4 8; do
-    /usr/bin/time -f 'peak_rss_kib=%M' julia --project=JuliaTDA.jl -t "$t" \
+    bench /usr/bin/time -f 'peak_rss_kib=%M' julia --project=JuliaTDA.jl -t "$t" \
         "$B/sweeps.jl" permutation 112 "$t"
-    julia --project=JuliaTDA.jl -t "$t" "$B/sweeps.jl" kernel "$OUT/grams"
+    bench julia --project=JuliaTDA.jl -t "$t" "$B/sweeps.jl" kernel "$OUT/grams"
 done
-julia --project=JuliaTDA.jl -t 1 "$B/collapse_profile.jl" "$OUT/klein-500-1.5/input.bin" 500 1.5
-julia --project=JuliaTDA.jl -t 1 "$B/collapse_profile.jl" "$OUT/o3-1024-1.8/input.bin" 1024 1.8
+bench julia --project=JuliaTDA.jl -t 1 "$B/collapse_profile.jl" "$OUT/klein-500-1.5/input.bin" 500 1.5
+bench julia --project=JuliaTDA.jl -t 1 "$B/collapse_profile.jl" "$OUT/o3-1024-1.8/input.bin" 1024 1.8
 ```
 
 Permutation output fields are points per sample, workers, p-value, warm
@@ -2161,14 +2161,14 @@ Use a CUDA-capable device and an appropriate CuPy installation. The recorded
 GPU run used CuPy CUDA 12 version 14.2.0 with CUDA runtime 12.9.
 
 ```sh
-python -m pip install cupy-cuda12x==14.2.0
-python "$B/device.py" gram "$OUT/grams"
-julia --project=JuliaTDA.jl -t 8 "$B/apparent_input.jl" \
+bench python -m pip install cupy-cuda12x==14.2.0
+bench python "$B/device.py" gram "$OUT/grams"
+bench julia --project=JuliaTDA.jl -t 8 "$B/apparent_input.jl" \
     "$OUT/klein-500-1.5/input.bin" "$OUT/apparent-klein" 500 2 1.5 300000
-python "$B/device.py" apparent "$OUT/apparent-klein"
-julia --project=JuliaTDA.jl -t 8 "$B/apparent_input.jl" \
+bench python "$B/device.py" apparent "$OUT/apparent-klein"
+bench julia --project=JuliaTDA.jl -t 8 "$B/apparent_input.jl" \
     "$OUT/o3-1024-1.8/input.bin" "$OUT/apparent-o3" 1024 3 1.8 300000
-python "$B/device.py" apparent "$OUT/apparent-o3"
+bench python "$B/device.py" apparent "$OUT/apparent-o3"
 ```
 
 The scale-space prototype removes essential intervals and packs finite intervals

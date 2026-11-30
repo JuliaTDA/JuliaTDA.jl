@@ -6,7 +6,7 @@ if (( $# == 0 )); then
     exit 2
 fi
 
-memory_gib=${JULIATDA_BENCHMARK_MEMORY_GIB:-2}
+memory_gib=${JULIATDA_BENCHMARK_MEMORY_GIB:-1}
 case "$memory_gib" in
     1|2|3|4) ;;
     *) printf 'JULIATDA_BENCHMARK_MEMORY_GIB must be 1, 2, 3 or 4.\n' >&2; exit 2 ;;

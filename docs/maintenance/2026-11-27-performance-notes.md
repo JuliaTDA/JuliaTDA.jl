@@ -910,6 +910,19 @@ Na nuvem independente de 40.960 pontos, Julia com Qhull levou 1,023 s e GUDHI 3.
 
 Com a mesma revisão Julia e `--heap-size-hint=800M`, a grade levou 0,387 s e a nuvem 1,002 s. As referências a 700M da série de tamanho exato mediram 0,424 e 1,035 s. Na grade, a coleta passou de 187 para 146 ms por chamada. O menor bloco do estudo durou 4,50 s. Os benchmarks atingiram no máximo 0,67 GiB por grupo, e o pico incluindo as validações foi de 0,69 GiB. Cada grupo teve teto de 1 GiB, swap desativado e zero eventos de OOM. [Dados brutos, perfis e patches](2026-11-30-alpha-reduction-reuse-results.jsonl)
 
+## Limite de memória e verificação dos benchmarks
+
+O lançador usa um teto padrão de 1 GiB no cgroup de todo o processo, com swap desativado. Ele exige 12 GiB de RAM disponível no início e usa um bloqueio por usuário. As receitas também usam o lançador para preparar entradas e executar os pares. Uma execução de controle confirmou o limite no processo filho e a recusa de uma segunda execução simultânea.
+
+O comparador verifica cada amostra assim que lê seu arquivo e guarda os detalhes de eventuais diferenças. A igualdade de dicionários trata o caso comum de contadores idênticos. A comparação de `Counter` preserva o tratamento de contagens zero. Passaram 31 comparações com a versão anterior, incluindo multiplicidades, intervalos essenciais, amostras vazias, Float32, Float64 e referências fornecidas pelo chamador.
+
+| Validação de oito amostras de 300.000 intervalos | Mediana por bloco | Pico do cgroup |
+|---|---:|---:|
+| `6633d9a` | 3,430 s | 513,2 MiB |
+| Verificação sequencial | 2,228 s | 242,8 MiB |
+
+Foram seis blocos pareados, com ordem alternada, um processo por vez no núcleo lógico 8 do i9-13980HX, Python 3.12.3 e NumPy 2.4.6. Cada bloco fez duas validações completas, cronometradas com a leitura e a comparação dos arquivos. As oito amostras releram o mesmo TSV. As linhas tinham dimensão `i % 3`, nascimento `i / 8` e morte `(i + 33) / 8`, com morte infinita a cada 1.024 linhas. Os tempos por bloco foram 3,260, 3,407, 3,273, 3,483, 3,489 e 3,454 s na referência e 2,202, 2,208, 2,229, 2,227, 2,317 e 2,419 s na versão nova. Todos os grupos tiveram teto de 1 GiB e zero eventos de pressão no limite ou de OOM.
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |

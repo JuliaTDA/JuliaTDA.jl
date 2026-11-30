@@ -136,12 +136,18 @@ def barcode_delta(reference, observed):
 
 
 def validate_barcodes(reference, files, precision):
-    runs = [barcode(file, precision) for file in files]
-    reference = runs[0] if reference is None else reference
-    matches = [run == reference for run in runs]
-    mismatches = [{"sample": i, **barcode_delta(reference, bars)} for i, bars in enumerate(runs)
-                  if not matches[i]]
-    return reference, runs[-1], matches, mismatches
+    matches = []
+    mismatches = []
+    for i, file in enumerate(files):
+        bars = barcode(file, precision)
+        if reference is None:
+            reference = bars
+        # Equal dictionaries already match. Counter also treats an absent key as zero.
+        match = dict.__eq__(bars, reference) or bars == reference
+        matches.append(match)
+        if not match:
+            mismatches.append({"sample": i, **barcode_delta(reference, bars)})
+    return reference, bars, matches, mismatches
 
 
 def methods(workload, name, many_threads, sweep, extended, native, flash):
