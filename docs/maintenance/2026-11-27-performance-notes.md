@@ -410,6 +410,37 @@ As medianas incluem triangulação e redução, com os processos aquecidos e os 
 
 No perfil da grade anisotrópica otimizada, a triangulação ainda consumiu 2,364 s. A indexação e a redução de H₁ somaram 0,542 s e a redução de H₂ levou 0,137 s. Em experimentos separados com a mesma revisão Julia nos dois braços, a recompilação local do Qhull reduziu a mediana de 2,505 para 2,262 s na grade de 32.768 pontos. A compilação guiada por perfil reduziu a mediana de 3,756 para 3,589 s na grade de 49.210. As duas compilações ficaram como experimentos. [Amostras, sementes, assinaturas, testes e perfis](2026-11-30-alpha-indexed-dual-results.jsonl)
 
+## Triangulação direta em grades Alpha 3D
+
+| Grade, H₀–H₂ em um núcleo | Intervalos | Julia com Qhull | Julia cartesiano | GUDHI 3.13.0 |
+|---|---:|---:|---:|---:|
+| Anisotrópica de 49.210 pontos | 188.888 | 2,644 s | **0,547 s** | 2,406 s |
+| Independente de 59.532 pontos | 229.028 | 3,556 s | **0,687 s** | 3,049 s |
+
+O commit `04a3ef4` constrói a triangulação de Freudenthal diretamente numa grade cartesiana 3D completa com espaçamentos diádicos certificados. Enumera cada simplex uma vez e calcula seu grau pela diagonal da menor face da grade que o contém. Usa-se `ripserer(Alpha, pontos; dim_max=2, triangulation=:cartesian)`. A opção explícita permite escolher essa triangulação quando as localizações dos intervalos, os representantes e os pares de duração zero podem variar. O Qhull é o padrão. As 203 verificações da suíte de Alpha passaram em Julia 1.10.10 e 1.12.5. [Triangulação de Freudenthal e Delaunay em grades](https://www.geometrie.tugraz.at/kerber/kerber_papers/ek_dccsr_11.pdf)
+
+As medianas incluem a construção da filtração e a redução após o carregamento dos pontos. Na grade de 49.210 pontos, a razão pareada dos tempos contra o GUDHI teve intervalo de 95% entre 0,214 e 0,231. Na de 59.532, ficou entre 0,210 e 0,230. Julia venceu os seis blocos em cada grade. O perfil da primeira grade mediu 31,84 ms para a triangulação direta junto com o cálculo dos graus e 293,65 ms para a redução de H₁. No controle uniforme de 45.056 pontos com Qhull, as revisões produziram as mesmas localizações e alocações. A diferença de latência entre 1,568 e 1,564 s ficou dentro da variação medida.
+
+## Redução de Alpha com índices de 128 bits
+
+| Entrada, H₀–H₂ em um núcleo | Intervalos | Julia `Int128` anterior | Julia `Int128` otimizado | GUDHI 3.13.0 |
+|---|---:|---:|---:|---:|
+| Grade independente de 101.200 pontos, cartesiano | 391.892 | 6,939 s | **2,027 s** | 5,754 s |
+| Nuvem uniforme de 69.632 pontos, Qhull | 388.927 | 9,311 s | **3,702 s** | 3,954 s |
+
+O commit `2b3c798` disponibiliza o índice de cofacetas de H₁ e a redução dual de H₂ terminal também para `Alpha{Int128}`. As duas revisões Julia preservaram a adjacência, os graus e a ordem dos intervalos com suas localizações. Na grade, as alocações gerenciadas passaram de 5,61 para 0,98 GB por chamada. Na nuvem, passaram de 7,03 para 0,87 GB. Julia ficou à frente do GUDHI nos seis blocos de cada entrada. As extremidades coincidiram na grade e diferiram até 2,59 × 10⁻¹² na nuvem. A suíte de Alpha passou 209 verificações em Julia 1.10.10 e 1.12.5.
+
+## Índices padrão em cargas Alpha maiores
+
+| Entrada, H₀–H₂ em um núcleo | Julia `Int128` | Julia `Int64` corrigido | GUDHI 3.13.0 |
+|---|---:|---:|---:|
+| Grade independente de 101.200 pontos, cartesiano | 1,877 s | **1,299 s** | 5,509 s |
+| Nuvem uniforme de 69.632 pontos, Qhull | 3,799 s | **2,984 s** | 4,063 s |
+
+O commit `3b2de3a` evita estouros intermediários no cálculo dos índices de tetraedros e corrige a decodificação de índices grandes com verificações inteiras de 128 bits. Na versão anterior, a construção da grade de 101.200 pontos com `Int64` falhava por estouro, e o controle uniforme falhava na decodificação. A revisão corrigida terminou os dois casos com o tipo padrão e manteve exatamente os graus, a adjacência e os intervalos localizados da referência em `Int128` com a mesma triangulação.
+
+Julia venceu os seis blocos de ambas as entradas contra o GUDHI. Na grade, os extremos coincidiram exatamente e o intervalo de 95% da razão pareada de tempos ficou entre 0,227 e 0,252. Na nuvem, a maior diferença entre extremos foi de 2,59 × 10⁻¹² e o intervalo da razão ficou entre 0,684 e 0,748. O menor bloco nas três tabelas durou 1,839 s. As suítes de Alpha e símplices passaram 1.480 verificações em cada versão, Julia 1.10.10 e 1.12.5. [Amostras, sementes, assinaturas, testes e perfis das três rodadas](2026-11-30-alpha-cartesian-triangulation-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -435,6 +466,9 @@ No perfil da grade anisotrópica otimizada, a triangulação ainda consumiu 2,36
 | TDARipserer.jl | `dab3872` | Reserva de espaço para caudas na redução cúbica 3D por ranks |
 | TDARipserer.jl | `548473a` | Resolução de faces alcançáveis e ordenação estável dos prefixos dos graus |
 | TDARipserer.jl | `90c1ff0` | Índice de cofacetas para H₁ e redução no grafo dual para H₂ terminal em Alpha 3D |
+| TDARipserer.jl | `04a3ef4` | Triangulação direta para grades Alpha 3D certificadas |
+| TDARipserer.jl | `2b3c798` | Índice de cofacetas e redução dual de Alpha com `Int128` |
+| TDARipserer.jl | `3b2de3a` | Codificação e decodificação de tetraedros com índices `Int64` grandes |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
