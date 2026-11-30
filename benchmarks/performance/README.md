@@ -1478,6 +1478,22 @@ eight calls per arm and block.
 The preparation-only and compact-output-only controls use `fc0e9fd` and
 `d5251f3` respectively.
 
+#### Primal budgets for deferred 2D lower-star sweeps
+
+Generate the uniform Float64 images at 2,048² and 3,072² with NumPy seeds
+621002 and 1102631. Use column-major layout to load the images and the
+2,048² Lena data from `lena2048.dipha`, starting after the first 48 bytes.
+The Julia worker runs `ripserer(Cubical, image; alg=:cubical_union_find,
+dim_max=1)`. The FlashCubical 0.1.0 worker runs `flash_cubical.compute`.
+
+Pin each worker to logical CPU 8. Use one Julia thread, warm each worker
+twice, and alternate the order over six blocks. At 3,072² use one Julia
+worker with FlashCubical for timing and verify the previous Julia revision
+in a separate group. Check the ordered Julia intervals and locations and
+the sorted endpoint multiset against FlashCubical. Run one process group
+at a time under the recorded 4 GiB memory limit with swap disabled.
+[Fixtures, workers and raw samples](../../docs/maintenance/2026-11-30-cubical-primal-budget-results.jsonl)
+
 #### Streaming cubical columns and reusing serial forest buffers
 
 Compare TDARipserer `910d662` and `66c8bd2` on Julia 1.12.5 with one

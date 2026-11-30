@@ -772,6 +772,24 @@ No teste de 100.000 × 120.000 intervalos, cada diagrama tinha 89 pares de extre
 
 Os testes do pacote passaram 1.536 verificações em Julia 1.12.5. A etapa do Aqua foi repetida com precompilação habilitada e uma tarefa de compilação. O teste de documentação pulou os doctests. A suíte de matching passou 404 em Julia 1.12.5 e 404 em 1.10.10 com checagem de limites. Outras 1.600 comparações verificaram os fluxos ou a cobertura de índices e o custo de diagramas com repetições contra referências expandidas. [Amostras, receitas, hashes e testes](2026-11-30-wasserstein-multiplicity-results.jsonl)
 
+## Varredura primal antes da dual em imagens 2D
+
+O commit `29dbc78` calcula primeiro as fusões de componentes conexas. Quando o link inferior tem `c ≥ 2` componentes, a característica de Euler determina `c − 1` uniões entre os dois grafos. O número de uniões que sobra permite pular o vértice ou encerrar a varredura dual quando ela já realizou todas as fusões necessárias. No ruído 2.048², o número de vértices com atividade dual passou de 1.137.485 para 438.257, uma redução de 61,5%. No caminho com registros compactos e corte zero, a contagem de raízes e o número de fusões permitem reservar os vetores de intervalos.
+
+| Entrada | Julia anterior | Julia otimizado | FlashCubical 0.1.0 | IC 95% atual/anterior | IC 95% Julia/FlashCubical |
+|---|---:|---:|---:|---:|---:|
+| Ruído uniforme, 2.048² | 454,7 ms | 407,6 ms | 452,6 ms | 0,868–0,925 | 0,888–0,949 |
+| Ruído uniforme, 3.072² | — | 1,174 s | 1,115 s | — | 0,995–1,091 |
+| Lena, 2.048² | 82,4 ms | 82,6 ms | 176,8 ms | 0,975–1,013 | 0,454–0,482 |
+
+As medianas medem a API pública em dados Float64 já carregados, de H₀ a H₁, em um núcleo lógico. Os menores lotes duraram 3,742 s. Julia terminou primeiro em 13 dos 18 blocos contra FlashCubical. No ruído 2.048², as alocações gerenciadas por chamada passaram de 236,2 para 202,3 MB. O pico residente individual nessa entrada foi de 1,21 GiB no Julia otimizado e de 0,23 GiB no FlashCubical. [FlashCubical](https://arxiv.org/abs/2606.04801)
+
+Os extremos coincidiram com FlashCubical nas três entradas, incluindo os 2.934.005 intervalos de 3.072². A ordem e as localizações de nascimento e morte coincidiram entre as revisões Julia, com a versão anterior conferida em um grupo separado na maior imagem. O maior pico da rodada, incluindo testes e pilotos, foi de 1,91 GiB. O limite de cada grupo foi de 4 GiB, sem swap e com zero eventos de OOM.
+
+Um ensaio de cache de até 160 MiB em 3.072² reduziu as alocações gerenciadas de 615,8 para 455,4 MB por chamada. O pico residente individual passou de 1,69 para 1,85 GiB. A mediana do ensaio foi de 1,050 s contra 1,066 s no FlashCubical, com IC de 95% da razão pareada de 0,969 a 1,004. A revisão integrada usa um teto de cache de 72 MiB.
+
+Passaram 6.011 verificações cúbicas em Julia 1.12.5 e 6.011 em Julia 1.10.10, ambas com checagem de limites. Outras 384 comparações verificaram extremos e localizações com a mesma filtração usando limiares, cortes e empates diferentes. [Amostras, variantes, receitas e verificações](2026-11-30-cubical-primal-budget-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -817,6 +835,7 @@ Os testes do pacote passaram 1.536 verificações em Julia 1.12.5. A etapa do Aq
 | TDARipserer.jl | `e14e4c1` | Limite por bytes para graus densos em Rips colapsado |
 | TDARipserer.jl | `31ab67d` | Redução zigzag em lote por filtragem cônica |
 | TDARipserer.jl | `464f665` | Redução em lote de zigzag em grafos por floresta dinâmica |
+| TDARipserer.jl | `29dbc78` | Poda dual após a varredura primal em imagens 2D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
