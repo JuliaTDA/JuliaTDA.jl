@@ -237,6 +237,26 @@ As três tabelas de Betti coincidiram em todos os lotes, incluindo o controle se
 
 A revisão `804a5b5` memoriza fronteiras que já pertencem ao espaço gerado pelas colunas anteriores. A mesma dependência permanece nos níveis subsequentes, pois eles podem apenas acrescentar colunas. Em nova rodada pareada, o anel de 15.280 símplices passou de 37,78 para 30,73 ms e de 33,35 para 26,23 MB alocados. O mpfree levou 23,32 ms. A nuvem de 14.408 símplices passou de 26,58 para 23,21 ms, com razão pareada de 0,850 contra a base e desempenho compatível com os 23,41 ms do mpfree. Os controles sem pares de mesma grade e de H₂ tiveram razões de latência compatíveis com 1. As três tabelas de Betti permaneceram idênticas em cada chamada. [Amostras, hashes e variantes de eliminação](2026-11-29-bigraded-redundant-boundaries-results.jsonl)
 
+## Cofacetas compactas com colapso em Rips denso
+
+| Entrada e configuração | Julia anterior | Julia com reuso de cofacetas | Perseus 6.1.0 | Menor lote |
+|---|---:|---:|---:|---:|
+| S³ com 448 pontos, sete passadas de colapso | 122,13 ms | **68,91 ms** | 100,81 ms | 647 ms |
+| S³ independente com 640 pontos, três passadas | 1,100 s | **439,11 ms** | — | 1,250 s |
+| Matriz aleatória com 288 pontos, mesmo número de passadas | 1,226 s | **710 ms** | — | 5,207 s |
+
+A revisão `37163cc` usa a mesma vizinhança compacta durante a enumeração e a redução das dimensões intermediárias após o colapso. Em grafos de até 1.024 vértices com índices de 64 ou 128 bits, a matriz de graus densa pode ser escolhida em densidades menores. A seleção para índices estreitos preserva o caminho anterior. Dois filtros alternativos para a busca de testemunhas tiveram resultado neutro ou desfavorável.
+
+Nas rodadas de localização, as revisões produziram os mesmos intervalos ordenados, com os mesmos símplices e o mesmo grafo colapsado ponderado. Em S³ com 640 pontos, as alocações passaram de 207,24 para 95,73 MB. Os testes direcionados passaram 29 verificações em cada uma das versões Julia 1.10.10 e 1.12.5. No comparativo de 448 pontos, o número de passadas foi ajustado para essa entrada. Julia com os parâmetros indicados e Perseus receberam a mesma matriz `Float32` e devolveram os mesmos 780 intervalos em H₀–H₃. Julia terminou primeiro nos seis blocos. [Amostras, hashes, ajustes de passadas e testes](2026-11-29-rips-dense-packed-cofacets-results.jsonl)
+
+## Experimentos de redução em Alpha cartesiano
+
+O commit experimental isolado `1ec2485` combina deduplicação local de faces, ordenação inteira dos graus e união por componentes no grafo dual de H₂. Preserva os graus de todos os símplices e os intervalos localizados nas oito rodadas pareadas. Em 32³ embaralhado, Julia passou de 2,726 para 2,583 s, com seis vitórias e razão pareada de 95% entre 0,912 e 0,982. O GUDHI levou 1,814 s. Na grade independente anisotrópica de 45.288 pontos, as alocações caíram de 316,41 para 295,05 MB. Os intervalos de tempo dessa grade, de 25³ e da nuvem uniforme incluem 1. A versão combinada permanece no worktree experimental devido à amplitude da mudança e à variação dos controles. A suíte de Alpha passou 153 verificações. [Amostras, perfis e hashes](2026-11-29-alpha-cartesian-reduction-experiments-results.jsonl)
+
+## Primeira chamada cúbica no Bonsai 128³
+
+Na rodada de atribuição com processos novos e pacotes previamente compilados, o cálculo completo em Julia levou 2,064 s, e FlashCubical levou 671 ms com os mesmos barcodes. Em Julia, a importação ocupou 1,029 s, a leitura 26 ms e a primeira redução 564 ms, dos quais 3,3 ms foram JIT. A barreira de inferência reduziu o total a 1,854 s, mas o controle com `implicit=false` passou de 0,51 para 12,62 s na primeira chamada. O pré-aquecimento direcionado levou esse controle a 11,3 ms, com intervalo pareado de tempo total no Bonsai compatível com 1. A redução de carga do Qhull e o experimento de registros compactos de florestas também tiveram intervalos de tempo total compatíveis com 1. Os dados de inicialização e as variantes permanecem disponíveis para reproduzir a atribuição do custo. [Amostras de processos novos, testes e hashes](2026-11-29-cubical-cold-experiments-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -255,6 +275,7 @@ A revisão `804a5b5` memoriza fronteiras que já pertencem ao espaço gerado pel
 | TDARipserer.jl | `c69bcd7` | Cálculo do raio padrão de Alpha com cantos observados |
 | TDARipserer.jl | `b6bc1cd` | Graus diretos exatos nas grades cartesianas diádicas |
 | TDARipserer.jl | `cff89d0`, `7474bf3` | Montagem paralela ordenada e pares aparentes terminais compactos em Rips |
+| TDARipserer.jl | `37163cc` | Reuso de cofacetas compactas em dimensões intermediárias de Rips colapsado |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
