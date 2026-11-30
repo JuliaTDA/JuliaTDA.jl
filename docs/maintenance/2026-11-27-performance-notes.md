@@ -973,6 +973,20 @@ A tabela usa seis blocos por braço com pelo menos 3,4 s cronometrados, um núcl
 
 Os dois caminhos Julia preservaram exatamente os intervalos ordenados e suas localizações nas nuvens inéditas. Os 82.195 intervalos coincidiram com GUDHI `exact`, com desvio máximo de 4,45 × 10⁻¹⁶ nos extremos e persistência mínima de 10⁻¹⁰ em unidades de diâmetro. A suíte de Alpha passou 278 verificações em Julia 1.12.5 e 278 em Julia 1.10.10, com checagem de limites. O maior pico foi de 675,6 MiB. As execuções rodaram uma por vez, com teto de 1 GiB e swap desativado, sem eventos de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-dual-highdim-results.jsonl)
 
+## Redução por índices de cofaces em Alpha 4D–6D
+
+Na redução implícita sobre F₂, o commit `eb3dd84` enumera as faces das cofaces registradas e monta as incidências em vetores contíguos de índices de 32 bits. O redutor binário de H₁ passa a processar as dimensões intermediárias. As linhas sem pivô formam as colunas da dimensão seguinte, e o grafo dual atende à dimensão terminal. Limites de tamanho e de preenchimento selecionam a redução geral quando necessário. O caminho indexado atende a chamadas silenciosas com corte não negativo e sem representantes nas dimensões positivas. [Redução implícita e otimização de limpeza](https://doi.org/10.1007/s41468-021-00071-5)
+
+| Cálculo completo | Símplices | Julia `7767d6a` | Julia com índices | GUDHI 3.13.0 `safe` | IC 95% da razão Julia com índices/anterior |
+|---|---:|---:|---:|---:|---:|
+| Uniforme 4D, 4.096 pontos, H₀–H₃ | 732.201 | 0,920 s | **0,680 s** | 1,565 s | 0,731–0,780 |
+| Anisotrópica 5D inédita, 864 pontos, H₀–H₄ | 945.679 | 1,171 s | **0,970 s** | 2,214 s | 0,824–0,839 |
+| Uniforme 6D, 240 pontos, H₀–H₅ | 1.146.885 | 1,818 s | **1,507 s** | 3,409 s | 0,754–0,868 |
+
+Os tempos incluem a construção e a persistência sobre F₂ a partir dos pontos já carregados. O ensaio com o código final alternou os caminhos Julia a cada chamada dentro do mesmo processo. Cada braço fez seis blocos de pelo menos 3,4 s em um núcleo lógico. O GUDHI da entrada 5D rodou nesta rodada. As referências de 4D e 6D vêm da rodada anterior com as mesmas entradas e o mesmo núcleo. As alocações gerenciadas por chamada passaram de 141,73 para 157,87 MB em 4D, de 153,75 para 166,29 MB em 5D e de 207,87 para 219,07 MB em 6D.
+
+Os 114.900 intervalos coincidiram com GUDHI `exact`, com desvio máximo de 4,45 × 10⁻¹⁶ nos extremos e corte de persistência de 10⁻¹⁰ no diâmetro. Os caminhos Julia preservaram bit a bit a ordem dos intervalos e suas localizações. A suíte passou 284 verificações em cada versão testada, Julia 1.12.5 e 1.10.10, com checagem de limites. O maior pico da rodada foi de 677,8 MiB. As execuções rodaram uma por vez, com teto de 1 GiB e swap desativado, sem eventos de OOM. [Amostras, verificações e receitas](2026-11-30-alpha-ranked-cofaces-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
