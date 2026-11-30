@@ -161,7 +161,7 @@ function _quotient_koszul_column(space, column)
     return residue
 end
 
-function _koszul_ranks(center, left, below, corner, boundaries)
+function _koszul_ranks(center, left, below, corner, boundaries, added, joined)
     width = length(boundaries)
     center_homology = length(center.representatives)
     center_boundaries = length(center.boundary_pivots)
@@ -179,7 +179,7 @@ function _koszul_ranks(center, left, below, corner, boundaries)
             center_cycles == below_homology + below_boundaries
         center_homology
     else
-        added = _KoszulBasis(nothing, width)
+        fill!(added, nothing)
         sum(_merge_koszul_column!(added, boundaries, copy(column))
             for source in (left, below) for column in source.representatives; init=0)
     end
@@ -195,7 +195,7 @@ function _koszul_ranks(center, left, below, corner, boundaries)
     end
     r2 = 0
     if !isempty(corner.representatives)
-        joined = _KoszulBasis(nothing, 2width)
+        fill!(joined, nothing)
         for column in corner.representatives
             residue = _quotient_koszul_column(left, column)
             for row in _quotient_koszul_column(below, column)
@@ -247,8 +247,8 @@ function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
     retained = Vector{Union{Nothing,Vector{Int}}}(nothing, length(up))
     marks = zeros(UInt8, length(down))
     touched, pending, members = Int[], Int[], Int[]
-    order = sortperm(higher_slots)
-    for h in order
+    minimum_level = Dict{Vector{Int},Int}()
+    for h in sortperm(higher_slots)
         hg = higher_slots[h]
         hg[1] <= length(scales) && hg[2] <= length(levels) || continue
         for row in up[h]
@@ -277,7 +277,15 @@ function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
             marks[row] = 0x00
         end
         if iszero(pivot)
-            isempty(members) || (retained[h] = copy(members))
+            if !isempty(members)
+                # Keep identical residual boundaries only at incomparable grades.
+                sort!(members)
+                if hg[2] < get(minimum_level, members, typemax(Int))
+                    support = copy(members)
+                    minimum_level[support] = hg[2]
+                    retained[h] = support
+                end
+            end
         else
             push!(relations, copy(members))
             push!(pivots, pivot)
@@ -291,22 +299,9 @@ function _cancel_koszul_cofaces(down, up, grades, higher_grades, scales, levels)
     for (i, row) in enumerate(keep)
         mapping[row] = i
     end
-    projected = Vector{Union{Nothing,BitSet}}(nothing, length(up))
-    minimum_level = Dict{BitSet,Int}()
-    # A repeated support can be dropped once an identical boundary is
-    # available at an earlier scale and at or below its level.
-    for h in order
-        support = retained[h]
-        isnothing(support) && continue
-        boundary = BitSet(mapping[row] for row in support)
-        level = higher_slots[h][2]
-        if level < get(minimum_level, boundary, typemax(Int))
-            minimum_level[boundary] = level
-            projected[h] = boundary
-        end
-    end
-    cofaces = findall(!isnothing, projected)
-    return down[keep], BitSet[projected[h] for h in cofaces], grades[keep], higher_grades[cofaces]
+    cofaces = findall(!isnothing, retained)
+    return down[keep], [BitSet(mapping[row] for row in retained[h]::Vector{Int}) for h in cofaces],
+        grades[keep], higher_grades[cofaces]
 end
 
 function _koszul_supports(F, rows, columns, ::Val{N}) where {N}
@@ -315,14 +310,13 @@ function _koszul_supports(F, rows, columns, ::Val{N}) where {N}
     for (i, id) in enumerate(rows)
         lookup[F.simplices[id]::NTuple{N,Int}] = i
     end
-    support = Vector{BitSet}(undef, length(columns))
+    support = Vector{NTuple{N + 1,Int}}(undef, length(columns))
     for (i, id) in enumerate(columns)
         simplex = F.simplices[id]::NTuple{N + 1,Int}
-        ids = ntuple(Val(N + 1)) do omit
+        support[i] = ntuple(Val(N + 1)) do omit
             face = ntuple(j -> simplex[j + (j >= omit)], Val(N))
             lookup[face]
         end
-        support[i] = BitSet(ids)
     end
     return support
 end
@@ -333,6 +327,11 @@ function _koszul_supports(F, rows, columns, n::Integer)
     n == 3 && return _koszul_supports(F, rows, columns, Val(3))
     return _boundary_supports(F, rows, columns)
 end
+
+# Raw simplex boundaries contain only a few row indices. Expand the
+# surviving columns only once, when the sweep starts doing XOR reductions.
+_koszul_bitsets(supports::Vector{BitSet}) = supports
+_koszul_bitsets(supports) = BitSet[BitSet(rows) for rows in supports]
 
 function _sparse_betti(F, scales, levels, dim)
     if length(levels) > 2length(scales)
@@ -356,6 +355,7 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     end
     down, up, cell_grades, higher_grades =
         _cancel_koszul_cofaces(down, up, cell_grades, higher_grades, scales, levels)
+    down, up = _koszul_bitsets(down), _koszul_bitsets(up)
     width = length(down)
     ns, nl = length(scales), length(levels)
     empty = _KoszulSpace(_KoszulBasis(nothing, width), Int[], BitSet[])
@@ -366,6 +366,8 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     images = _KoszulBasis(nothing, length(lower))
     preimages = _KoszulBasis(nothing, length(lower))
     kernel = BitSet[]
+    added = _KoszulBasis(nothing, width)
+    joined = _KoszulBasis(nothing, 2width)
     for (j, level) in enumerate(levels)
         boundaries = _KoszulBasis(nothing, width)
         fill!(images, nothing)
@@ -404,7 +406,7 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
                 _koszul_space(boundaries, kernel)
             end
             previous_counts[i] = active
-            r1, r2 = _koszul_ranks(center, left, below, corner, boundaries)
+            r1, r2 = _koszul_ranks(center, left, below, corner, boundaries, added, joined)
             beta0[i, j] = length(center.representatives) - r1
             beta1[i, j] = length(left.representatives) + length(below.representatives) - r1 - r2
             beta2[i, j] = length(corner.representatives) - r2
