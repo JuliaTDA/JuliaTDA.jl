@@ -47,6 +47,20 @@ import MLJModelInterface as MMI
     @test_throws ArgumentError GridInvariant([0.],[0.],zeros(2,2))
 end
 
+@testset "Generated function-Rips cliques keep canonical order" begin
+    points = [[0.0], [0.25], [0.5], [0.875], [1.25]]
+    values = [0.0, -0.0, 0.75, -1.0, 0.25]
+    for dim_max in 0:3, backend in (:dense, :sparse)
+        F = bifiltration(points, values; dim_max, backend, max_scale=0.875)
+        validated = Bifiltration(F.simplices, F.grades)
+        @test validated.simplices == F.simplices
+        @test isequal(validated.grades, F.grades)
+    end
+    for backend in (:dense, :sparse)
+        @test_throws ArgumentError bifiltration([[0.0], [1e308]], zeros(2); backend)
+    end
+end
+
 @testset "Bigraded H₀ with a cycle in the corner component maps" begin
     F = Bifiltration(
         [(7,), (13,), (21,), (32,), (7, 13), (21, 32), (7, 21), (13, 32)],

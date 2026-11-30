@@ -30,6 +30,14 @@ struct Bifiltration
         order = sortperm(ss; by=s -> (length(s), s))
         new(ss[order], gg[order])
     end
+
+    function Bifiltration(simplices, grades, ::Val{:function_rips}, ordered)
+        all(g -> all(isfinite, g), grades) || throw(ArgumentError("grades must be finite"))
+        ordered && return new(simplices, grades)
+        # Clique enumeration visits each fixed-size subsequence in vertex order.
+        order = sortperm(simplices; by=length)
+        return new(simplices[order], grades[order])
+    end
 end
 
 _faces(s) = length(s) == 1 ? Tuple{Vararg{Int}}[] :
@@ -112,7 +120,7 @@ function _dense_function_rips(X, values, max_size, max_scale, max_simplices)
     for i in 1:n
         visit([i], 0.0, Float64(values[i]))
     end
-    return Bifiltration(simplices, grades)
+    return Bifiltration(simplices, grades, Val(:function_rips), false)
 end
 
 # Use the index only where the search coordinates preserve the input arithmetic.
@@ -186,7 +194,7 @@ function _sparse_function_rips(X, values, max_size, max_scale, max_simplices, in
             empty!(simplex)
         end
     end
-    return Bifiltration(simplices, grades)
+    return Bifiltration(simplices, grades, Val(:function_rips), max_size <= 3)
 end
 
 # Each candidate carries the largest edge to the current clique. Intersecting
