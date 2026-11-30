@@ -557,6 +557,22 @@ Na montagem direta, os vizinhos comuns da aresta-pai já visitados podem testemu
 
 Os extremos coincidiram entre Julia e Rust, e as revisões Julia preservaram também a ordem, as localizações e os grafos colapsados com os mesmos pesos. O Dory 1.1.137 retornou os mesmos extremos nos três pilotos, que levaram 2,264 s, 6,344 s e 8,896 s. O Dory recebeu CSV ordenado e escreveu os diagramas em arquivos. A suíte completa de backends rápidos passou 11.070 verificações em Julia 1.12.5. Os testes direcionados de Rips, colapso e pares aparentes passaram 815 em Julia 1.10.10. [Amostras, hashes e testes](2026-11-30-sparse-rips-h2-peers-results.jsonl) · [Dory](https://github.com/nihcompmed/Dory)
 
+## Índices nativos na redução de Alpha 3D até H₂
+
+| Nuvem | Índices Julia anterior → atual | Julia anterior | Julia atual | GUDHI 3.13.0 | Blocos a favor de Julia | IC 95% Julia/GUDHI |
+|---|---|---:|---:|---:|---:|---:|
+| Fina ondulada, 73.728 pontos | `Int64` → `Int64` | 2,560 s | 2,535 s | 4,525 s | 6/6 | 0,540–0,576 |
+| Uniforme, 114.688 pontos | `Int128` → `Int64` | 6,504 s | **5,311 s** | 7,283 s | 6/6 | 0,679–0,760 |
+| Uniforme, 143.360 pontos | `Int128` → `Int128` | 7,364 s | 7,817 s | 8,918 s | 6/6 | 0,822–0,922 |
+
+A redução dual terminal usa os índices dos tetraedros diretamente. Em coomologia implícita sobre F₂ com H₂ terminal e sem representantes em H₂, a checagem de índices compactados passa a cobrir até H₁. Quando a redução dual recorre à matriz geral, a checagem de empacotamento das cadeias volta a cobrir H₂. Os índices dos tetraedros continuam sujeitos ao limite do tipo na triangulação.
+
+Na nuvem uniforme de 114.688 pontos, a revisão anterior exigia `Int128`. O caminho em `Int64` levou 18,3% menos tempo. O IC 95% da razão pareada entre os tempos atual e anterior foi de 0,771–0,854, e as alocações Julia por chamada caíram de 1.365,0 para 798,4 MB. Os ICs 95% entre revisões nos controles de mesma largura incluíram 1. Na nuvem de 143.360 pontos, a razão pareada mediana foi de 1,010 (IC 95% de 0,997 a 1,065). A nuvem de 143.360 pontos usa `Int128` porque os índices de tetraedros excedem a capacidade de `Int64`.
+
+Cada medição em processo aquecido inclui a construção do complexo e a persistência de H₀ a H₂ a partir dos pontos já carregados. Cada nuvem percorreu as seis ordens possíveis dos três processos, com as medições de cada nuvem presas ao mesmo núcleo lógico de desempenho de um Intel Core i9-13980HX. O menor lote durou 2,421 s. As nuvens uniformes usaram o complexo completo e a nuvem fina ondulada usou limiar de 0,30 no diâmetro. O GUDHI usou precisão `safe`, com os extremos convertidos de raio para diâmetro. [Referência de AlphaComplex do GUDHI](https://gudhi.inria.fr/python/3.13.0/delaunay_complex_ref.html)
+
+As revisões Julia produziram os mesmos graus e adjacências, extremos ordenados e localizações. A maior diferença absoluta nos extremos em relação ao GUDHI foi de 3,61 × 10<sup>-11</sup>. Os testes de Alpha e índices de símplices passaram 1.484 verificações em cada versão do Julia, 1.12.5 e 1.10.10. No perfil exploratório de 114.688 pontos em `Int128`, os maiores tempos foram a redução de H₁ (2,19 s), a triangulação Qhull (1,70 s) e a montagem dos graus (0,95 s). [Amostras, testes e código de reprodução](2026-11-30-alpha-native-dual-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -591,6 +607,7 @@ Os extremos coincidiram entre Julia e Rust, e as revisões Julia preservaram tam
 | TDARipserer.jl | `bec20e0` | Enumeração de triângulos por ordem das arestas e preparação exata do RedZeD |
 | TDARipserer.jl | `e7e3284` | Redução de suportes vazios e unitários no RedZeD e reuso de entradas inversas |
 | TDARipserer.jl | `5b4452d` | Colapso compacto em grafos esparsos maiores e montagem de triângulos com vizinhos reutilizados |
+| TDARipserer.jl | `7f252dd` | Índices nativos de tetraedros na redução dual terminal de Alpha 3D |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
