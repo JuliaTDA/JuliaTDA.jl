@@ -275,6 +275,25 @@ O commit `5927a47` usa a simetria de Koszul em F₂ para varrer o eixo mais long
 
 Os seis blocos de cada braço duraram pelo menos 550 ms. As três tabelas coincidiram entre todas as revisões e o mpfree. As suítes passaram 135 verificações em Julia 1.10.10 e 1.12.5, além de 680 verificações contra a redução densa e a função de Hilbert. Os pilotos de colunas em tuplas de palavras e de reescritas memorizadas registraram o custo dessas alternativas. [Amostras, hashes e variantes](2026-11-29-bigraded-shared-sweep-results.jsonl)
 
+## Colapso adaptativo de arestas em Rips
+
+| Entrada | Configuração padrão | Sete passadas fixas | `passes=:auto` | Perseus 6.1.0 |
+|---|---:|---:|---:|---:|
+| S³ com 448 pontos | 365,29 ms | 59,61 ms | **62,47 ms** | 85,60 ms |
+| S³ independente com 544 pontos | 1,071 s | 200,81 ms | **139,64 ms** | 253,49 ms |
+| Toro independente com 672 pontos | 528,38 ms | 228,13 ms | 352,87 ms | **195,45 ms** |
+| Nuvem esparsa independente com 1.152 pontos | 6,04 ms | — | **2,25 ms** | — |
+
+A revisão `b1b3455` acrescenta `passes=:auto` ao construtor de `EdgeCollapsedRips`. A política acompanha a redução no número de arestas por passada e preserva o grafo anterior se um ensaio cruza o limiar das cofacetas compactas. A configuração padrão usa uma passada. No S³ independente de 544 pontos, a opção adaptativa produziu o mesmo grafo ponderado de dez passadas fixas, reteve 10.562 arestas ante 24.796 na configuração padrão e reduziu as alocações de 147,40 para 26,62 MB. O pico de RSS dos processos Julia aquecidos passou de 924.528 para 807.668 KiB.
+
+Os 942 intervalos do S³ independente coincidiram em todos os braços. A opção adaptativa mudou localizações ordenadas e representantes de H₁ e H₂ em relação ao padrão. No toro e na nuvem esparsa, a opção adaptativa fez uma passada e preservou grafo, localizações e representantes. O toro expôs o custo da regra conservadora, com sete passadas fixas e Perseus mais rápidos. Os lotes duraram pelo menos 450 ms e as suítes direcionadas passaram dez verificações em Julia 1.10.10 e 1.12.5. [Amostras, hashes, RSS e verificações](2026-11-29-rips-adaptive-collapse-results.jsonl)
+
+## Preparação de conectividade em Alpha
+
+A revisão `8b710ba` passa os vetores estáticos ao MiniQhull sem a conversão explícita para uma matriz. Normaliza cada coluna de três ou quatro vértices e encontra a maior célula em uma passada. Os graus de todos os símplices, a conectividade nativa ordenada e os intervalos localizados coincidiram. As alocações gerenciadas por chamada caíram de 90,57 para 84,97 MB na grade 25³, de 316,41 para 299,87 MB na grade anisotrópica independente de 45.288 pontos e de 218,01 para 205,91 MB na nuvem uniforme de 32.768 pontos. Os três intervalos de razão de latência incluem 1. As suítes de Alpha passaram 151 verificações em Julia 1.10.10 e 1.12.5.
+
+A opção `Q5` preservou a ordem nativa nos conjuntos testados e teve latência inconclusiva nos lotes longos. A troca do binário do Qhull preservou a conectividade medida e aumentou o tempo de 2,793 para 3,052 s na grade 32³ embaralhada. As duas bibliotecas se identificam como 8.1-alpha3 e foram produzidas a partir de revisões de fonte diferentes, de modo que a medição caracteriza a troca do binário como um todo. [Amostras de Alpha, hashes e controles de Qhull](2026-11-29-alpha-native-geometry-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -294,6 +313,7 @@ Os seis blocos de cada braço duraram pelo menos 550 ms. As três tabelas coinci
 | TDARipserer.jl | `b6bc1cd` | Graus diretos exatos nas grades cartesianas diádicas |
 | TDARipserer.jl | `cff89d0`, `7474bf3` | Montagem paralela ordenada e pares aparentes terminais compactos em Rips |
 | TDARipserer.jl | `37163cc` | Reuso de cofacetas compactas em dimensões intermediárias de Rips colapsado |
+| TDARipserer.jl | `b1b3455`, `8b710ba` | Seleção adaptativa de passadas de Rips e menos alocações na conectividade Alpha |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
