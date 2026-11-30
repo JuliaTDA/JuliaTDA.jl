@@ -221,6 +221,20 @@ O commit `cff89d0` monta colunas em faixas paralelas e concatena as faixas na or
 
 Perseus e o caminho Julia com colapso de arestas receberam a mesma matriz `Float32` e devolveram os mesmos 780 intervalos. A suíte dos backends rápidos passou 9.249 verificações em Julia 1.12.5 na variante medida. Os testes direcionados da revisão integrada passaram em Julia 1.12.5 e 1.10.10. [Amostras, hashes e variações testadas](2026-11-29-rips-dense-assembly-results.jsonl)
 
+## Contração por grade no Betti bigraduado
+
+| Entrada | Julia anterior | Julia com contração e pivôs livres | multipers + mpfree | Menor lote |
+|---|---:|---:|---:|---:|
+| H₁, nuvem de 1.092 símplices | 3,825 ms | **0,607 ms** | 1,259 ms | 400 ms |
+| H₁, anel de 1.544 símplices | 8,920 ms | **1,404 ms** | 1,598 ms | 400 ms |
+| H₁, anel independente de 15.280 símplices | 180,20 ms | **29,20 ms** | 16,73 ms | 404 ms |
+| H₁, nuvem independente de 14.408 símplices | 88,55 ms | **19,76 ms** | 15,92 ms | 401 ms |
+| H₂, cascas de 636 símplices | 2,799 ms | **1,143 ms** | 1,203 ms | 400 ms |
+
+Em `6d2a9ac`, o algoritmo cancela pares de fronteira na mesma posição da grade amostrada e determina os geradores da homologia pelos pivôs livres, com construção tipada de suportes nos pequenos graus. O cancelamento preserva os mapas nas grades fornecidas. No anel independente, a cadeia de H₁ caiu de 2.333 para 340 elementos e as alocações gerenciadas de 169,70 para 33,35 MB. [Kerber e Rolle, redução de apresentações bigraduadas](https://arxiv.org/abs/2010.15623)
+
+As três tabelas de Betti coincidiram em todos os lotes, incluindo o controle sem pares de fronteira da mesma grade. A versão Julia ganhou os seis blocos na nuvem de 1.092 símplices contra o mpfree. No anel de 1.544 e nas cascas de H₂, o intervalo de 95% da razão contra o mpfree incluiu 1. A suíte passou 134 verificações em cada uma das versões Julia 1.12.5 e 1.10.10, além de 680 verificações com a referência densa e a função de Hilbert. [Amostras, hashes e variantes](2026-11-29-bigraded-grade-contraction-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -241,6 +255,7 @@ Perseus e o caminho Julia com colapso de arestas receberam a mesma matriz `Float
 | TDARipserer.jl | `cff89d0`, `7474bf3` | Montagem paralela ordenada e pares aparentes terminais compactos em Rips |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
+| JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
