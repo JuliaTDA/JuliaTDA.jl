@@ -382,6 +382,20 @@ A primeira rodada regional teve razão pareada de tempo de 1,013. A repetição 
 
 Os lotes duraram pelo menos 800 ms e incluíram seis ou oito ordens alternadas por comparação. Os extremos dos intervalos em H₀–H₂ coincidiram com o FlashCubical. As revisões Julia também preservaram a ordem e as localizações. As suítes direcionadas passaram 5.989 verificações em Julia 1.12.5 e 5.991 em Julia 1.10.10. Das 4.512 amostras do perfil do volume suave, 723 passaram pela ordenação dos vértices e 690 pela ordenação das linhas. Materializar um `Cubical` antes da redução aumentou o tempo nos dois controles suaves. [Amostras, sementes, assinaturas e perfis](2026-11-30-cubical-tail-capacity-results.jsonl) · [Artigo do FlashCubical](https://arxiv.org/abs/2606.04801)
 
+## Faces alcançáveis em volumes suaves
+
+| Volume, H₀–H₂ em um núcleo | Intervalos | Julia anterior | Julia otimizado | FlashCubical 0.1.0 |
+|---|---:|---:|---:|---:|
+| Ondas axiais 128³ | 38 | 435,83 ms | **245,12 ms** | 232,19 ms |
+| Ondas de eixos mistos 128³ | 118 | 446,07 ms | **272,37 ms** | 280,67 ms |
+| Cinco modos independentes 152³ | 675 | 774,77 ms | **458,65 ms** | 416,16 ms |
+
+O commit `548473a` segue as dependências dos pares aparentes a partir das colunas não pareadas. Resolve os redirecionamentos conforme encontra as faces e ordena as que permanecem na redução. Um limite na quantidade de faces visitadas permite voltar ao percurso completo, com restauração dos graus. No diagnóstico das ondas axiais, 142.654 das 4.145.153 faces candidatas estavam nessa lista de dependências. No volume de 152³, eram 1.383.638 de 6.954.305.
+
+A ordenação dos vértices usa passadas radix estáveis nos bits do grau e conserva a ordem original dos índices quando os prefixos são iguais. O refinamento continua comparando os graus originais. No teste isolado, essa ordenação passou de 31,26 para 24,60 ms nas ondas axiais e de 60,86 para 51,56 ms nos cinco modos. Na comparação ponta a ponta de 152³, as alocações gerenciadas passaram de 250,84 para 265,69 MB. O controle de 176³ com apenas a mudança de ordenação teve um intervalo pareado de latência que incluiu 1.
+
+Nas ondas de eixos mistos, Julia terminou antes do FlashCubical nos seis blocos, com razão pareada de 0,976 e intervalo de 95% entre 0,955 e 0,988. Os lotes principais da tabela duraram pelo menos 1,06 s por implementação. Os extremos dos intervalos coincidiram com o FlashCubical, e a ordem e as localizações coincidiram entre as revisões Julia. Os cinco testes ponta a ponta com limiares, cortes de persistência e dimensões diferentes também coincidiram. As suítes direcionadas passaram 5.996 verificações em Julia 1.12.5 e 5.998 em Julia 1.10.10. [Amostras, sementes, assinaturas e ablações](2026-11-30-cubical-reachable-rows-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -405,6 +419,7 @@ Os lotes duraram pelo menos 800 ms e incluíram seis ou oito ordens alternadas p
 | TDARipserer.jl | `ed07a27` | Vizinhanças compactas construídas a partir das arestas CSC colapsadas |
 | TDARipserer.jl | `e807e07`, `c0b1382` | Chaves compactas de pivô em Rips e montagem direta de colunas em Alpha |
 | TDARipserer.jl | `dab3872` | Reserva de espaço para caudas na redução cúbica 3D por ranks |
+| TDARipserer.jl | `548473a` | Resolução de faces alcançáveis e ordenação estável dos prefixos dos graus |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
