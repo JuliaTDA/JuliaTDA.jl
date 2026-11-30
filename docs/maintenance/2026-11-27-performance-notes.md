@@ -302,6 +302,33 @@ Em uma rodada com o Bonsai, o cálculo dentro do processo levou 523 ms em Julia 
 
 Adiar apenas o NearestNeighbors reduziu a primeira chamada de Rips indexado de 2,675 para 2,489 s e a de Rips reduzido de 6,815 para 6,359 s, com resultados exatos e latências aquecidas inconclusivas. Adiar ProgressMeter elevou a primeira chamada com `verbose=true` de 191 para 1.478 ms. O controle espacial de Alpha preservou os intervalos localizados e teve latência inconclusiva. [Perfis, amostras e assinaturas](2026-11-29-cubical-module-load-experiments-results.jsonl)
 
+## Vizinhanças compactas a partir do grafo Rips colapsado
+
+| Entrada, H₀–H₃ com `passes=:auto` | Julia anterior | Julia otimizado | Perseus 6.1.0 |
+|---|---:|---:|---:|
+| Toro com 672 pontos | 349,04 ms | **135,69 ms** | 184,72 ms |
+| Toro independente com 784 pontos | 502,16 ms | **289,33 ms** | 398,21 ms |
+| S³ independente com 544 pontos | 143,61 ms | **120,84 ms** | 241,58 ms |
+
+O commit `ed07a27` monta a máscara de vizinhanças diretamente das arestas do CSC e mantém a matriz densa para consultar os graus. O novo limiar ativa esse caminho para grafos colapsados de até 1.024 vértices com índices de 64 ou 128 bits. A política adaptativa passou de uma para cinco passadas no toro de 672 pontos e de duas para seis no toro de 784. Todos os intervalos coincidiram entre os braços. A escolha de outro grafo com `passes=:auto` pode mudar localizações e representantes. Com sete passadas fixas em 672 pontos, o CSC ponderado, as localizações ordenadas e os representantes conferiram, e a mediana passou de 228,07 para 135,34 ms.
+
+No toro de 784 pontos, as alocações Julia por chamada caíram de 97,97 para 58,03 MB, e o pico por processo caiu de 876.332 para 841.668 KiB. O processo Perseus ocupou 50.512 KiB. Em 1.152 pontos esparsos, a comparação entre 2,47 e 2,39 ms ficou dentro da variação medida. Os lotes duraram pelo menos 450 ms com dois núcleos disponíveis para cada braço. As suítes direcionadas passaram 69 verificações em Julia 1.10.10 e 1.12.5. [Amostras, perfis, hashes e testes](2026-11-29-rips-collapsed-csc-results.jsonl)
+
+## Fila de pivôs e fronteiras repetidas em Betti bigraduado
+
+| Entrada, H₁ | Julia anterior | Julia otimizado | multipers 2.6.1 + mpfree |
+|---|---:|---:|---:|
+| Anel independente, 45.410 símplices | 142,85 ms | **68,05 ms** | 58,93 ms |
+| Anel independente, 34.021 símplices | 73,64 ms | **36,80 ms** | 38,07 ms |
+| Anel independente, 15.178 símplices | 25,29 ms | **13,54 ms** | 17,39 ms |
+| Nuvem densa, 14.408 símplices | 16,08 ms | **9,62 ms** | 15,76 ms |
+| Anel, grade 12 × 128 | 8,93 ms | **6,25 ms** | 9,22 ms |
+| Anéis ortogonais, 4.162 símplices | 4,20 ms | **3,47 ms** | 4,27 ms |
+
+O commit `228affe` enfileira os pivôs tocados durante a contração, atualiza a paridade apenas das linhas envolvidas e reaproveita os vetores temporários. Depois da contração, descarta uma fronteira se o mesmo suporte já está disponível numa posição da grade menor ou igual nos dois eixos. Fronteiras iguais em graus incomparáveis podem ser necessárias e têm um teste de regressão. No maior anel, as alocações por chamada passaram de 130,47 para 62,29 MB. O controle sem pares canceláveis teve latência compatível com a anterior. As alternativas com vetor contíguo e XOR de palavras ficaram registradas nas ablações.
+
+As medianas usam seis blocos pareados de pelo menos 750 ms com um núcleo e a bifiltração já preparada. As três tabelas de Betti coincidiram em todas as chamadas. A vantagem sobre mpfree no anel de 34.021 símplices ficou dentro da variação medida. O mpfree continua à frente no maior anel. Passaram 141 verificações da suíte em cada uma das duas versões Julia e 680 contra a redução densa e a função de Hilbert. [Amostras, assinaturas, sementes e ablações](2026-11-29-bigraded-coface-frontier-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -322,11 +349,13 @@ Adiar apenas o NearestNeighbors reduziu a primeira chamada de Rips indexado de 2
 | TDARipserer.jl | `cff89d0`, `7474bf3` | Montagem paralela ordenada e pares aparentes terminais compactos em Rips |
 | TDARipserer.jl | `37163cc` | Reuso de cofacetas compactas em dimensões intermediárias de Rips colapsado |
 | TDARipserer.jl | `b1b3455`, `8b710ba` | Seleção adaptativa de passadas de Rips e menos alocações na conectividade Alpha |
+| TDARipserer.jl | `ed07a27` | Vizinhanças compactas construídas a partir das arestas CSC colapsadas |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
 | JuliaTDA.jl | `804a5b5` | Reuso de dependências de fronteiras entre níveis |
 | JuliaTDA.jl | `4ebbd52`, `5927a47` | Bases de Koszul compartilhadas e orientação de grades alongadas |
+| JuliaTDA.jl | `228affe` | Fila de pivôs e poda de fronteiras repetidas em Betti bigraduado |
 | TDAPersistenceDiagrams.jl | `5b5ce72`, `d6deac7` | Projeções reutilizadas no kernel, bottleneck e Wasserstein exatos |
 | TDAPersistenceDiagrams.jl | `35449a8` | Pesos e normas preparados para a matriz de Gram gaussiana |
 | TDAPersistenceDiagrams.jl | `42867bc` | Poda de caminhos por faixas de peso no matching Wasserstein |
