@@ -654,6 +654,23 @@ Cada comparação usou seis blocos em um núcleo lógico de desempenho, com dado
 
 Os extremos coincidiram com o FlashCubical nas duas escalas maiores. As revisões Julia também produziram a mesma ordem e as mesmas localizações. Cinco controles em 336³, com limites de filtração e cortes de persistência diferentes, coincidiram com o oráculo do FlashCubical. Quatro controles em volumes de 65 × 67 × 69 forçaram a separação dos vínculos e reproduziram as assinaturas da revisão anterior, tanto para dados suaves quanto para ruído. A suíte direcionada passou 2.187 verificações em Julia 1.10.10 e 1.12.5, com checagem de limites nesta última. [Amostras, sementes, assinaturas, testes e perfil](2026-11-30-cubical-large-projection-results.jsonl)
 
+## Reuso da memória do mapa cúbico durante a ordenação dos graus
+
+| Volume Float64 | Julia anterior | Julia atual | FlashCubical 0.1.0 | Pico residente anterior → atual → FlashCubical |
+|---|---:|---:|---:|---:|
+| Uniforme, 216³ | 8,560 s | 8,234 s | 10,048 s | 2,04 GiB → 2,10 GiB → 1,35 GiB |
+| Suave, 392³ | 5,693 s | 5,432 s | 7,404 s | 7,51 GiB → 4,67 GiB → 6,22 GiB |
+
+Na ordenação por prefixos, um trecho inicial do mapa cúbico guarda uma chave temporária de 64 bits por vértice. A expansão do mapa para a redução sobrescreve esse trecho. Os ranks retornados e sua tabela de graus têm armazenamento próprio. Em 392³, o reuso reduziu as alocações gerenciadas de 4.275,7 para 3.793,8 MB por chamada. Em 216³ uniforme, passaram de 1.845,1 para 1.764,5 MB.
+
+A tabela usa seis blocos por volume, em um núcleo lógico de desempenho, com os dados já carregados. O menor bloco durou 5,314 s. Os picos residentes dos processos incluem aquecimento e verificação. Em 392³, a razão pareada dos tempos entre as duas revisões foi 0,961, com IC 95% de 0,944–0,972. Em 216³, foi 0,971, com IC 95% de 0,935–1,015. A versão atual venceu os 12 blocos contra o FlashCubical, seis em cada volume. [Algoritmo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+Na ordenação isolada, uma distribuição inicial em 2.048 grupos seguida de duas passadas radix produziu os mesmos ranks e graus. Os ICs das razões de tempo incluíram 1 nas duas entradas. As medianas passaram de 1,638 para 1,678 s em 392³ e de 255 para 257 ms em 216³. O commit aplica o reuso da memória à ordenação radix existente.
+
+No perfil de 216³ uniforme, 11.558 das 21.906 amostras passaram pela projeção ou redução em árvore de H₁.
+
+Os extremos de H₀ a H₂ sobre F₂ coincidiram com o FlashCubical nas duas entradas. As revisões Julia também preservaram a ordem e as localizações. Cinco controles com limiares e cortes em 320³ coincidiram com o oráculo do FlashCubical. As suítes direcionadas passaram 2.191 verificações em Julia 1.10.10 e 1.12.5, com checagem de limites nesta última. Os três controles em 1.10.10 com mais de um milhão de vértices verificaram também o caminho público, incluindo o caso de prefixos concentrados. [Amostras, hashes, fontes e testes](2026-11-30-cubical-rank-workspace-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -693,6 +710,7 @@ Os extremos coincidiram com o FlashCubical nas duas escalas maiores. As revisõe
 | TDARipserer.jl | `4a3d701` | Ordenação de triângulos por prefixos e decodificação larga de tetraedros |
 | TDARipserer.jl | `ea5393d`, `a89fa18` | Redirecionamentos compactos mais largos e reuso dos contatos das florestas |
 | TDARipserer.jl | `d74db16` | Redução cúbica esparsa acima do limite dos ranks compactados |
+| TDARipserer.jl | `6517367` | Reuso do mapa cúbico para ordenar os graus |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
