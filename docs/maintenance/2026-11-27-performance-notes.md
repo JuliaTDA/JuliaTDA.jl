@@ -1052,6 +1052,22 @@ Em processos Julia separados, o pico de memória do grupo no ruído passou de 44
 
 As versões Julia conferiram bit a bit os extremos, a ordem e as localizações dos 335.784 intervalos. Os extremos também coincidiram com FlashCubical 0.1.0. Passaram 65 verificações focadas em cada versão, Julia 1.12.5 e 1.10.10, com checagem de limites e controles de empates, variação do tamanho dos buffers e chamadas concorrentes. [Amostras, resumos por bloco e limites](2026-11-30-cubical-image-order-workspace-results.jsonl)
 
+## Contagem de graus e intervalos compactos em imagens quantizadas
+
+O commit `7ab94e9` usa contagem estável nos 256 graus possíveis para ordenar os eventos elegíveis. A ordem crescente dos índices antes da contagem dá o mesmo desempate da ordenação anterior. O caminho quantizado também adia a criação dos objetos de intervalo e usa a representação compacta das localizações. Em `UInt8`, as durações finitas positivas ocupam posições de 1 a 255. O último grupo guarda os intervalos essenciais. Em graus normalizados, a ordem usa as durações Float64 efetivamente calculadas.
+
+| Entrada, H₀–H₁ em F₂ | Intervalos | Mediana Julia anterior → atual | Alocações Julia por chamada | FlashCubical 0.1.0 | IC 95% da razão Julia atual/anterior |
+|---|---:|---:|---:|---:|---:|
+| Ruído `UInt8`, 1.024 × 1.024 | 324.398 | 79,10 → 30,17 ms | 56,44 → 21,52 MB | 85,32 ms | 0,494–0,502 |
+| Mesmo ruído, graus normalizados em Float64 | 324.398 | 180,52 → 66,70 ms | 68,97 → 34,85 MB | 87,13 ms | 0,623–0,646 |
+| Lena `UInt8`, recorte de 2.048 × 512 | 9.870 | 7,32 → 7,24 ms | 2,77 → 2,16 MB | 36,08 ms | 0,948–0,981 |
+
+Foram seis blocos por braço, de pelo menos 3,4 s, com dados já carregados e um núcleo lógico em todas as medições. FlashCubical recebeu os mesmos valores de entrada em Float64. O intervalo de confiança usa bootstrap pareado da mediana da razão dos tempos médios por bloco. A versão Julia atual teve menor tempo médio nos seis blocos em cada entrada. No piloto `UInt8`, a contagem dos eventos isolada poupou 1,15 MB por chamada e seu intervalo de razão de tempo incluiu 1. A compactação dos intervalos isolada baixou as alocações para 22,67 MB e a mediana para 30,35 ms.
+
+Em grupos separados para o ruído `UInt8`, o pico passou de 481,7 para 449,3 MiB, ante 75,9 MiB no FlashCubical. O maior pico da rodada, incluindo os testes, foi de 632,3 MiB. Os grupos rodaram um por vez, com teto de 1 GiB, swap desativado e zero eventos de OOM.
+
+Os extremos dos 658.666 intervalos das três entradas coincidiram com FlashCubical. Entre as duas versões Julia, a ordem e as localizações também coincidiram. Passaram 100 verificações focadas em Julia 1.12.5 e 100 em Julia 1.10.10, com checagem de limites. Os controles incluíram empates, zero com sinal, graus deslocados, intervalos de duração 255, intervalos essenciais e a redução cúbica em 3D. [Amostras, verificações e limites](2026-11-30-cubical-byte-events-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
