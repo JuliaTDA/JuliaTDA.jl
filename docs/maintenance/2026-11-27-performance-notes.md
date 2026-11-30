@@ -725,6 +725,22 @@ Com o grafo já montado, a redução no elipsoide de 2.560 pontos passou de 0,14
 
 No elipsoide de 1.792 pontos, 172.455 de 326.676 deslocamentos pararam no primeiro grau testado. Carregar o vizinho que invalidou a testemunha anterior preservou o grafo, mas elevou a razão pareada do cálculo completo para 1,037 em 2.560 pontos (IC 1,008–1,095). Essa variante ficou registrada entre os experimentos. Os testes da mudança por bytes passaram 765 verificações em Julia 1.12.5 com checagem de limites e 765 em Julia 1.10.10. [Deslocamento de arestas](https://doi.org/10.4230/LIPIcs.SoCG.2022.44) · [Amostras, variantes, hashes e testes](2026-11-30-rips-cofacet-footprint-results.jsonl)
 
+## Persistência zigzag em lote até 180.012 eventos
+
+Vetores de eventos sem representantes usam uma filtragem cônica. Cada inserção possui uma ocorrência própria da célula e a redução ordinária sobre F₂ converte os pares em intervalos zigzag. A rotina trata o complexo inicial e os intervalos censurados no fim do fluxo. Iteradores, o estado online e pedidos de representantes usam o algoritmo incremental. [Dey e Hou, Fast Computation of Zigzag Persistence](https://doi.org/10.4230/LIPIcs.ESA.2022.43)
+
+Julia 1.12.5 e Dionysus 2.2.3 usaram o mesmo núcleo lógico e a mesma sequência de eventos. Os dois caminhos em lote incluem a montagem do cone, a redução e a recuperação dos intervalos. O Dionysus recebeu a filtragem e as listas de tempos preparadas. Cada comparação teve seis blocos alternados e o lote mais curto durou 2,399 s. [FastZigzag no Dionysus](https://www.mrzv.org/software/dionysus2/tutorial/fast-zigzag-apex.html)
+
+| Entrada | Eventos | Julia anterior | Julia em lote | Dionysus FastZigzag | IC 95% Julia/Dionysus |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Anel com 4.096 vértices | 19.981 | — | 0,139 s | 0,506 s | 0,266–0,319 |
+| Toro 40 × 44 | 24.132 | 3,719 s | 6,46 ms | 27,26 ms | 0,228–0,248 |
+| Toro 92 × 88 | 180.012 | — | 0,083 s | 0,319 s | 0,249–0,265 |
+
+O TDARipserer venceu os 18 blocos contra o modo FastZigzag do Dionysus. Os extremos coincidiram, incluindo os 94.065 intervalos do maior toro. No toro de 24.132 eventos, as alocações gerenciadas por chamada passaram de 11.028,3 para 12,4 MB. Em 180.012 eventos, evitar materializar a coleção de facetas e reservar os vetores de incidência levou a versão em lote de 0,251 s para 0,083 s e de 179,5 para 81,7 MB alocados por chamada.
+
+Os benchmarks foram executados um por vez, com limite de 4 GiB por grupo de processos e sem swap. O maior pico de um grupo foi de 1,28 GiB. A suíte direcionada passou 4.264 verificações em Julia 1.12.5 com checagem de limites e 4.237 em Julia 1.10.10. Outras 640 comparações confrontaram a redução em lote com o modo incremental nos graus de H₀ a H₄. [Amostras, hashes, testes e limites de memória](2026-11-30-zigzag-batch-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -768,6 +784,7 @@ No elipsoide de 1.792 pontos, 172.455 de 326.676 deslocamentos pararam no primei
 | TDARipserer.jl | `32e81fb` | Registro direto de pivôs livres na redução cúbica de H₁ |
 | TDARipserer.jl | `27071fc` | Vizinhanças compactas em grafos Rips colapsados com até 2.048 vértices |
 | TDARipserer.jl | `e14e4c1` | Limite por bytes para graus densos em Rips colapsado |
+| TDARipserer.jl | `31ab67d` | Redução zigzag em lote por filtragem cônica |
 | JuliaTDA.jl | `31922cd` | Reuso dos processos aquecidos no benchmark de Rips |
 | JuliaTDA.jl | `74ec91b`, `8613a9b` | Betti bigraduado incremental e incidências tipadas de H₀ |
 | JuliaTDA.jl | `6d2a9ac` | Contração filtrada por grade, fronteiras tipadas e pivôs livres |
