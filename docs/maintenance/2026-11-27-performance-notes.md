@@ -1380,10 +1380,30 @@ Cada revisão usou seis blocos de pelo menos 3,4 s, em um núcleo e com as coord
 
 Os pilotos compararam o cursor contínuo, a ordenação após a filtragem, uma varredura direta de distâncias e uma variante da seleção de ordem com pivô de três valores e redução vetorizada de empates. As variantes da seleção não deram ganhos consistentes. Na nuvem de um milhão de pontos, a busca da âncora após ordenar os vizinhos levou 1.898,83 ms. A variante que escolhe a âncora durante a filtragem levou 1.912,75 ms na comparação pareada do fluxo completo, com as mesmas saídas. A suíte funcional passou 330 verificações em Julia 1.10.10 e 330 em Julia 1.12.5 com checagem de limites. As duas execuções completas do Aqua atingiram o teto do cgroup ao abrir subprocessos. Passaram as verificações em um processo, incluindo detecção de ambiguidades, parâmetros de tipo, exports, extras, compatibilidade e pirataria de métodos. A análise de dependências não utilizadas e tarefas persistentes do Aqua ficou sem resultado. Os ensaios rodaram um escopo por vez com teto de 1 GiB e swap desativado. O maior pico registrado nos escopos concluídos foi de 780,8 MiB. [Amostras, receitas e verificações](2026-12-01-tomato-deferred-neighbor-sort-results.jsonl)
 
+## 1 de dezembro — Contagem de interseções em uma passada no Mapper
+
+O commit `625591f` reaproveita a representação das incidências do nervo simples. Quando a cobertura indexada contém até duas incidências por observação em média, a construção dos nervos com limiar atualiza as contagens à medida que encontra novos membros. A primeira incidência fica no vetor de pontos, e as próximas encadeiam as anteriores. A cobertura com mais incidências continua a usar listas contíguas. IDs fora da faixa densa seguem pelo caminho com dicionário. Cada ponto conta uma vez por conjunto e os critérios usam os comprimentos originais dos conjuntos.
+
+| Entrada | Julia anterior | Julia atual | KeplerMapper | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Mapper 1D, MinCount, 1.048.576 pontos | 441,72 ms | 386,82 ms | — | 0,826–0,923 |
+| Nervo 1D, MinCount, 1.048.576 pontos | 31,89 ms | 6,36 ms | 1.550,33 ms | 0,195–0,201 |
+| Mapper 2D, Jaccard, 1.048.576 pontos | 630,73 ms | 521,56 ms | — | 0,811–0,848 |
+| Nervo 2D, sobreposição moderada, 524.288 pontos | 19,69 ms | 7,85 ms | — | 0,394–0,404 |
+| Nervo 2D, Percentage, sobreposição alta, 262.144 pontos | 31,60 ms | 31,01 ms | — | 0,966–1,009 |
+| Nervo simples 2D, 1.048.576 pontos | 102,65 ms | 101,93 ms | — | 0,975–1,001 |
+
+As revisões Julia devolveram os mesmos nós e arestas em todas as entradas. As duas medições do fluxo completo partem da lente residente. A comparação direta com KeplerMapper 2.1.0 passa aos dois solvers as mesmas listas de membros e exige pelo menos três pontos compartilhados por aresta. Os hashes das arestas coincidiram. Cada braço usou seis blocos de pelo menos 3,4 s em um núcleo. O intervalo usa as medianas dos blocos pareados. [GraphNerve do KeplerMapper](https://kepler-mapper.scikit-tda.org/en/latest/reference/stubs/kmapper.GraphNerve.html)
+
+No piloto com sobreposição alta e membros repetidos, contar por listas encadeadas aumentou tempo e alocação. Empacotar as duas primeiras incidências por ponto ficou atrás da variante encadeada nos dois casos de menor sobreposição. Passaram 47 verificações focadas de nervos e integração em Julia 1.12.5, com checagem de limites e duas threads. No perfil do Mapper 1D após a mudança, 2102 de 2182 amostras passaram pela construção da cobertura. O crescimento dos vetores de membros apareceu em 2008 amostras. Contar as incidências antes de reservar os vetores é o próximo experimento indicado pelo perfil.
+
+As medições rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico registrado de 416,9 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-counted-nerve-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
 | TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
