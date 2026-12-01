@@ -1450,6 +1450,25 @@ No nervo isolado com 1.048.576 pontos, o percentil 90 ficou em 102,67 ms antes e
 
 O piloto com as duas primeiras incidências empacotadas economizou alocação nas coberturas de menor sobreposição, com tempos parecidos. Remover a reserva inicial e crescer a lista encadeada perdeu tempo e aumentou as alocações. Passaram 84 verificações focadas em Julia 1.12.5 com checagem de limites e duas threads, incluindo pontos repetidos e interseções entre vários blocos. Os ensaios rodaram um escopo por vez com teto de 1 GiB, swap desativado, pico de 380,7 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-blocked-nerve-results.jsonl)
 
+## 1 de dezembro — Tabelas para localizar intervalos no Mapper 2D
+
+O commit `6ba925f` pré-calcula as faixas de intervalos em até 4.096 posições por eixo. Cada entrada ocupa dois bytes. Posições que contêm limites preservam a busca exata pelos extremos fechados. A seleção volta à busca anterior se uma amostra da lente visitar frequentemente essas posições.
+
+| Entrada | Julia anterior | Julia atual | Aumento da alocação por chamada | giotto-tda | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mapper 2D uniforme, 1.048.576 pontos, heap de 700 MiB | 39,07 ms | 35,20 ms | 16,3 KiB | — | 0,901–0,908 |
+| Mapper 2D uniforme, 1.048.576 pontos, heap de 425 MiB | 226,80 ms | 222,41 ms | 16,3 KiB | — | 0,977–0,989 |
+| Cobertura 2D concentrada, 524.288 pontos | 18,96 ms | 9,40 ms | 16,3 KiB | — | 0,484–0,500 |
+| Cobertura 2D logarítmica, 262.144 pontos | 18,88 ms | 5,49 ms | 16,2 KiB | — | 0,289–0,292 |
+| Cobertura 2D com pontos nos limites, 524.288 pontos | 13,06 ms | 13,16 ms | 16,4 KiB | — | 0,995–1,009 |
+| Cobertura 2D com limites do giotto-tda, 262.144 pontos | 15,11 ms | 6,97 ms | 8,2 KiB | 3.445,57 ms | 0,456–0,464 |
+
+As duas versões Julia devolveram as mesmas listas de membros na mesma ordem e o mesmo grafo onde medido. No controle externo, o `CubicalCover.transform` do giotto-tda 0.6.2 recebeu a mesma lente e os mesmos limites por eixo. O ensaio converteu os limites abertos para os limites fechados equivalentes em Float64 antes de chamar o TDAmapper. Os hashes das listas de membros coincidiram. O giotto-tda devolve uma matriz booleana dos membros e o TDAmapper devolve os vetores de índices. Cada braço rodou seis blocos de 3,4 s ou mais em um núcleo. Os tempos são as medianas das medianas por bloco. O intervalo de confiança reamostra os pares de blocos. [Código do CubicalCover no giotto-tda 0.6.2](https://github.com/giotto-ai/giotto-tda/blob/v0.6.2/gtda/mapper/cover.py)
+
+Com o limite sugerido de heap em 425 MiB, o coletor de lixo consumiu 81,5% do tempo acumulado na versão anterior do Mapper uniforme e 83,1% na atual. Com 700 MiB, essas frações ficaram em 9,1% e 10,3%. O valor de 700 MiB é um parâmetro do ensaio. O teto rígido de 1 GiB valeu em ambos. Empacotar as faixas para todos os pontos melhorou o piloto concentrado, com custo de cerca de 1 MiB nesse caso. A tabela por eixo obteve uma mediana menor naquele piloto com cerca de 128 KiB temporários. As tabelas compactadas do commit usam até 16 KiB para as entradas dos dois eixos.
+
+Passaram 97 verificações focadas em Julia 1.12.5 com checagem de limites. Os ensaios rodaram um escopo por vez, com swap desativado, pico de 524,2 MiB e zero OOM. A instalação isolada do giotto-tda teve pico de 755,5 MiB sob as mesmas restrições. [Amostras, receitas e verificações](2026-12-01-mapper-grid-interval-bins-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1458,6 +1477,7 @@ O piloto com as duas primeiras incidências empacotadas economizou alocação na
 | TDAmapper.jl | `b741c10` | Alocação exata dos vetores de membros de coberturas ordenadas |
 | TDAmapper.jl | `bf2e06c` | Ajuste de intervalos em 2D com menos cópias da lente |
 | TDAmapper.jl | `eebeb1f` | Reuso de incidências em blocos nas coberturas ordenadas |
+| TDAmapper.jl | `6ba925f` | Tabelas compactas para localizar intervalos em coberturas 2D |
 | TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
