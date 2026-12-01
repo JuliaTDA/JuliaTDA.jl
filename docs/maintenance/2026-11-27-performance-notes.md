@@ -1291,6 +1291,25 @@ O braço anterior usa a busca por raio em 2D e 3D com limiar finito, Borůvka co
 
 Os hashes dos 327.680 intervalos, seus símplices e seus limiares coincidiram entre as revisões Julia. As contagens de componentes do mlpack coincidiram e os extremos ficaram dentro de 2 × 10⁻¹². Passaram 380 verificações em Julia 1.12.5 e 380 em Julia 1.10.10 com checagem de limites. Os testes incluem distâncias ao quadrado distintas que arredondam para o mesmo grau. As 61 verificações espaciais também passaram com NearestNeighbors 0.4.20. Nos pilotos, as arestas iniciais tomadas da ordem do KD-tree tiveram resultados mistos e a nuvem 6D exigiu um orçamento maior. Os grupos rodaram um por vez, com teto de 1 GiB e swap desativado. O pico foi de 449,3 MiB, com zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-squared-pruning-results.jsonl)
 
+## Prim em blocos para H₀ de 6 a 16 dimensões
+
+O commit `cc9615b` usa blocos de 64 pontos a partir de 16.384 pontos em seis a dezesseis dimensões. A projeção usa os eixos de maior dispersão interquartil em uma amostra de até 256 pontos. A distância ao quadrado na projeção permite descartar candidatos antes de calcular todas as coordenadas. O limite inclui margem para o arredondamento das somas e das raízes. O Prim mantém a ordem canônica dos símplices e resolve empates apenas nos blocos que atingem o menor grau. Em limiares finitos, a busca inicia um novo componente quando esgota as arestas dentro do corte.
+
+No raio automático, o backend tenta primeiro a busca exata do raio pelo KD-tree. Se a busca esgotar o orçamento, os blocos acumulam as excentricidades ao quadrado durante a varredura. O ensaio automático 8D conferiu o raio retornado pelo KD-tree com o raio do Prim anterior.
+
+| Entrada | Julia anterior | Julia atual | fastcluster 1.3.0 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Elipsoide 6D, 49.152 pontos | 1193,28 ms | 713,18 ms | 4022,16 ms | 0,612–0,618 |
+| Gaussiana 8D, 49.152 pontos, limiar 0,6 | 1473,20 ms | 654,38 ms | 4650,23 ms | 0,450–0,457 |
+| Gaussiana 8D, 49.152 pontos, raio automático | 1850,87 ms | 967,38 ms | — | 0,526–0,531 |
+| Gaussiana 12D, 32.768 pontos | 892,25 ms | 495,03 ms | — | 0,554–0,559 |
+| Gaussiana 16D, 32.768 pontos | 1190,77 ms | 632,26 ms | 3115,35 ms | 0,547–0,562 |
+| Nuvem 16D com valores extremos, 16.384 pontos | 245,54 ms | 194,61 ms | — | 0,795–0,819 |
+
+Os tempos partem das coordenadas residentes e incluem a produção dos intervalos. O fastcluster usa a interface vetorial de single linkage em C++ e aplica o mesmo limiar aos graus. Os braços Julia alternaram em seis blocos. O menor bloco durou 3,424 s. O intervalo de confiança usa bootstrap das razões pareadas dos tempos médios dos blocos. [Código do fastcluster 1.3.0](https://raw.githubusercontent.com/fastcluster/fastcluster/v1.3.0/src/fastcluster.cpp)
+
+Os hashes dos 229.376 intervalos, dos símplices e dos limiares coincidiram entre as revisões Julia. As contagens de componentes e os extremos finitos também coincidiram nas três comparações com fastcluster. Passaram 413 verificações em Julia 1.12.5 e 413 em Julia 1.10.10 com checagem de limites. As 33 verificações da nova varredura também passaram com NearestNeighbors 0.4.20. Outras 55 verificações compararam o Prim nas onze dimensões inteiras de 6 a 16. Os pilotos incluem a escolha de eixos pela amplitude, que piorou com valores extremos, e duas versões intermediárias com perda de inferência corrigida antes da medição oficial. Os ensaios rodaram um por vez, com teto de 1 GiB e swap desativado. O pico foi de 467,9 MiB, com zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-blocked-prim-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
