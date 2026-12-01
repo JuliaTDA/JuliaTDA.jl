@@ -1652,10 +1652,28 @@ A comparação chamou o código original de `dhsic.test(K=…)` do R com as mesm
 
 Passaram 1.296 verificações em cada versão Julia 1.12.5 e 1.10.10, com checagem de limites e sem o grupo Aqua. Cada escopo teve teto de 1 GiB e swap desativado. Em processos separados com 3.073 observações, o pico passou de 662,3 para 628,7 MiB, incluindo a carga das matrizes e a primeira chamada. O maior pico entre todos os escopos foi de 909,7 MiB, com zero OOM. [Amostras, receitas e verificações](2026-12-01-hsic-panel-results.jsonl)
 
+## 1 de dezembro — Distâncias geodésicas com adjacência compacta
+
+O commit `137315a` guarda vértices e pesos da mesma adjacência em memória contígua e reutiliza a fila de Dijkstra entre origens. Para nuvens euclidianas de até oito dimensões e poucos vizinhos, a busca ordena o eixo de maior amplitude e só visita candidatos cujo limite inferior permite entrar nos primeiros vizinhos. Empates seguem a ordem dos índices. A saída continua sendo a matriz densa de caminhos por origem, com infinitos entre componentes desconexas.
+
+| Nuvem | Pontos | k | Julia anterior | Julia atual | SciPy 1.17.1 | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Espiral 3D | 2.048 | 8 | 3,031 s | 258,42 ms | 328,03 ms | 334,67 MB → 35,39 MB | 0,0839–0,0862 |
+| Quadrado uniforme | 3.073 | 8 | 6,441 s | 534,90 ms | 832,18 ms | 776,45 MB → 78,61 MB | 0,0828–0,0831 |
+| Grupos separados | 4.096 | 5 | 3,657 s | 159,29 ms | 27,30 ms | 1.247,23 MB → 136,35 MB | 0,0433–0,0439 |
+| Quadrado uniforme (Manhattan) | 1.537 | 5 | 722,16 ms | 182,09 ms | 155,18 ms | 195,44 MB → 78,58 MB | 0,2516–0,2539 |
+
+Cada implementação rodou seis blocos de pelo menos 3,6 s em um núcleo. As revisões Julia alternaram a ordem e coincidiram bit a bit nas quatro matrizes. A comparação com SciPy incluiu a busca de vizinhos com `cKDTree`, a montagem da adjacência e a chamada de `csgraph.dijkstra`. As posições finitas e os zeros coincidiram em todas as matrizes. A maior diferença relativa foi 5,23e−16. [Busca de vizinhos no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.cKDTree.query.html) · [Dijkstra no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.sparse.csgraph.dijkstra.html)
+
+O SciPy foi 5,8× mais rápido nos grupos separados, onde apenas 1,16% das entradas da matriz são finitas. A próxima hipótese é restringir a transposição aos pares de vértices de cada componente. O caso Manhattan também ficou atrás do SciPy e ainda usa a busca exaustiva por vizinhos.
+
+Passaram 375 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 68 no Julia 1.10.10, com a suíte geodésica. As duas versões passaram pelas mesmas 51 comparações bit a bit com a implementação anterior usando Graphs. Os escopos rodaram em série, com teto de 1 GiB e swap desativado. O maior pico foi de 894,4 MiB entre os escopos concluídos. Com 6.144 pontos, as matrizes também coincidiram bit a bit. O limite de memória encerrou o escopo antes do primeiro bloco cronometrado. A alocação na tabela soma as alocações Julia de uma chamada. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `137315a` | Adjacência compacta, fila Dijkstra reutilizável e poda exata na busca geodésica |
 | PersistenceInference.jl | `17d2b09` | Permutações HSIC em painéis com a mesma redução densa |
 | TDAPersistenceDiagrams.jl | `d0bfc29` | Blocos e tabelas diádicas no kernel de espaço de escala denso |
 | TDAPersistenceDiagrams.jl | `1258235` | Contagem exata no kernel de espaço de escala em grade inteira |
