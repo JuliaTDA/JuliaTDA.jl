@@ -1527,6 +1527,25 @@ No piloto das matrizes de distâncias, algumas variantes de aritmética alterara
 
 Passaram 313 testes do MetricSpaces, 103 do TDAmapper e 178 testes de filtrações do TDARipserer. A suíte de Rips também registrou 2 testes já marcados como quebrados. O teste isolado de cópia e de tipos de coordenada passou em 36 verificações no Julia 1.12.5 e 36 no Julia 1.10.10. Os benchmarks finais rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico de 554,3 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-contiguous-point-matrix-results.jsonl)
 
+## 1 de dezembro — Pares de subárvores e CSC direta nos grafos de raio de Rips
+
+O commit `f3c2bc8` usa a travessia de pares da KD-tree para obter candidatos em nuvens euclidianas grandes de até quatro dimensões. Cada peso aceito é calculado uma vez e inserido nas duas orientações. A CSC fica ordenada por contagem e duas passadas de propagação das arestas. A filtração assume a matriz que acabou de construir, com pesos positivos, simetria e corte já garantidos.
+
+| Entrada | Arestas | Julia anterior | Julia atual | Alocação por chamada | SciPy 1.17.1 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grade 2D, 65.536 pontos | 130.560 | 44,06 ms | 15,63 ms | 51,87 → 19,65 MB | 27,10 ms | 0,342–0,364 |
+| Grade 2D, 262.144 pontos | 523.264 | 353,09 ms | 85,79 ms | 230,16 → 72,59 MB | 111,84 ms | 0,226–0,254 |
+| Nuvem uniforme 2D, 65.536 pontos | 242.021 | 77,74 ms | 25,00 ms | 75,25 → 28,82 MB | 39,95 ms | 0,294–0,333 |
+| Grade Float32 3D com limiar exatamente 1, 64.000 pontos | 187.200 | 75,91 ms | 26,79 ms | 58,82 → 22,93 MB | — | 0,344–0,359 |
+| Nuvem uniforme 4D, 32.768 pontos | 466.447 | 210,94 ms | 46,16 ms | 112,91 → 44,95 MB | — | 0,207–0,270 |
+| Controle em 8D, 8.192 pontos | 25.810 | 53,84 ms | 53,29 ms | 11,02 → 10,13 MB | — | 0,966–0,999 |
+
+Cada revisão Julia usou seis blocos pareados de pelo menos 3,4 s em um núcleo. Os tempos são medianas das medianas dos blocos. Em toda chamada, as revisões Julia produziram os mesmos limites, índices CSC e pesos bit a bit. Os ensaios externos incluem a construção da árvore, a consulta por raio e a montagem da CSC ponderada. As arestas coincidiram em todas as comparações. Os pesos coincidiram bit a bit nas grades. Na nuvem 2D, a maior diferença entre Julia e SciPy foi 8.67e-19. [Consulta por pares no SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.query_pairs.html)
+
+No piloto na grade de 65.536 pontos, consultar ponto a ponto e preparar as coordenadas esparsas levou 32,08 ms. Converter as coordenadas em CSC levou 1,83 ms e validar e copiar a matriz levou 1,48 ms. A travessia em pares com montagem ordenada por contagem montou o grafo em 8,06 ms com a árvore residente. O controle de oito dimensões seguiu o caminho ponto a ponto e reutilizou a CSC que ele produziu.
+
+Passaram 147 verificações com NearestNeighbors 0.4.29 e 147 com 0.4.20, incluindo limiares exatos e seus floats vizinhos. A suíte de filtrações teve 178 testes aprovados e duas expectativas já marcadas como quebradas. Os escopos de teste e benchmark rodaram um por vez, com teto de 1 GiB, swap desativado, pico de 528,8 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-rips-paired-radius-csc-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1621,6 +1640,7 @@ Passaram 313 testes do MetricSpaces, 103 do TDAmapper e 178 testes de filtraçõ
 | MetricSpaces.jl | `4112b0a` | Conversão direta de listas de pontos em vetores estáticos |
 | MetricSpaces.jl | `2049a7c` | Cópia contígua das coordenadas para matrizes |
 | TDARipserer.jl | `629c0e0` | Cópia contígua das coordenadas das filtrações |
+| TDARipserer.jl | `f3c2bc8` | KD-tree em pares e CSC direta para Rips por raio |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
 | TDAmapper.jl | `3475000`, `6f883a5` | DBSCAN em grade e nervo por uma passada de incidências |
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
