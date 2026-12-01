@@ -1416,12 +1416,28 @@ As duas revisões Julia usaram as mesmas lentes residentes, coberturas e parâme
 
 Os pilotos avaliaram reservas por amostragem e armazenamento dos intervalos encontrados em pares de 16 bits e tuplas de 8 ou 16 bits. Recalcular as buscas foi mais rápido nas grades maiores e manteve menor alocação. A primeira regra de ativação perdeu tempo em 65.536 pontos em 1D e ao repetir as buscas na grade concentrada. Os seletores finais mantêm a passada única nas coberturas menores e guardam os intervalos quando o vetor temporário cabe no limite de 1 MiB. No perfil final do Mapper 2D, 2665 de 3910 amostras passaram pela construção da cobertura, com 1153 na materialização da segunda coordenada da lente. Passaram 54 verificações focadas em Julia 1.12.5, com checagem de limites e duas threads. Os processos rodaram um escopo por vez com teto de 1 GiB, swap desativado, pico registrado de 439,2 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-exact-pullback-results.jsonl)
 
+## 1 de dezembro — Ajuste dos eixos da cobertura 2D do Mapper
+
+O commit `bf2e06c` usa os extremos da lente diretamente nas estratégias uniforme e logarítmica. A cobertura manual reutiliza seus intervalos. Para os quantis, o ajuste ordena em lugar a projeção temporária que já precisa materializar. A função pública de cobertura por quantis preserva o vetor recebido. Estratégias personalizadas recebem as duas projeções independentes da lente antes do ajuste.
+
+| Entrada | Julia anterior | Julia atual | Redução da alocação por chamada | KeplerMapper | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mapper com intervalos uniformes, 1.048.576 pontos | 413,20 ms | 245,83 ms | 16,78 MB | — | 0,544–0,653 |
+| Mapper com quantis, 524.288 pontos | 225,17 ms | 43,80 ms | 8,39 MB | — | 0,164–0,228 |
+| Mapper com intervalos uniformes e logarítmicos, 262.144 pontos | 15,19 ms | 14,18 ms | 4,19 MB | — | 0,929–0,936 |
+| Cobertura manual 2D, 262.144 pontos | 6,09 ms | 5,80 ms | 4,19 MB | 310,42 ms | 0,940–0,955 |
+
+Nos ensaios do Mapper, as revisões Julia partiram da lente residente e usaram o refinador trivial e o nervo de Jaccard. As listas de membros e os grafos coincidiram. A cobertura manual isolada foi medida com os mesmos limites do KeplerMapper 2.1.0, com os mesmos membros em cada célula e na mesma ordem. Cada braço rodou seis blocos de pelo menos 3,4 s em um núcleo. O intervalo usa as medianas dos blocos pareados. [Coberturas do KeplerMapper](https://kepler-mapper.scikit-tda.org/en/latest/reference/stubs/kmapper.Cover.html)
+
+No piloto com um milhão de pontos, o redutor de extremos aplicado separadamente por eixo foi mais rápido do que o laço manual que calculava os dois extremos juntos. No perfil após a mudança, reservar o vetor de ligações do nervo apareceu em 1108 de 2617 amostras. Passaram 75 verificações focadas em Julia 1.12.5 com checagem de limites e duas threads, incluindo os efeitos de um ajuste personalizado sobre a lente. Os ensaios rodaram um escopo por vez com teto de 1 GiB, swap desativado, pico de 381,2 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-axis-fit-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
 | TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
 | TDAmapper.jl | `b741c10` | Alocação exata dos vetores de membros de coberturas ordenadas |
+| TDAmapper.jl | `bf2e06c` | Ajuste de intervalos em 2D com menos cópias da lente |
 | TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
