@@ -1113,10 +1113,26 @@ O perfil de H₁ contou 456.851 colunas e 4.145.153 faces candidatas no Bonsai. 
 
 Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. As versões Julia também preservaram a ordem e as localizações. Passaram 378 verificações focadas em Julia 1.12.5 e 378 em Julia 1.10.10, com checagem de limites e dois trabalhadores nos testes. Cada grupo rodou individualmente com teto de 1 GiB e swap desativado. O pico da rodada foi de 873,1 MiB, com zero eventos de OOM. [Amostras, perfil, scripts e verificações](2026-12-01-cubical-byte-row-reuse-results.jsonl)
 
+## Contagem estável de contatos em florestas cúbicas
+
+O commit `a53c929` usa um vetor de contatos por chamada para as florestas seriais com graus compactados. Depois das uniões locais, uma floresta que mantém até 1/64 de raízes faz uma contagem por grau, seguida de uma segunda varredura na mesma ordem. A fila agrupada preserva o desempate original e pode reaproveitar o vetor da outra floresta. As demais florestas usam a coleta em uma passada.
+
+| Entrada | Intervalos | Julia anterior | Julia com contagem | FlashCubical 0.1.0 | Alocações Julia por chamada | IC 95% contagem/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ruído de bytes normalizados, 96³ | 319.089 | 0,375 s | 0,376 s | 0,587 s | 119,94 → 119,94 MB | 0,996–1,031 |
+| Bonsai, graus inteiros em Float64, 128³ | 48.222 | 0,470 s | 0,371 s | 0,402 s | 116,75 → 106,27 MB | 0,803–0,813 |
+
+Os tempos cobrem H₀–H₂ sobre F₂ para volumes residentes em Float64, com um núcleo lógico. Os seis blocos alternaram as versões Julia no mesmo processo. Cada braço fez uma chamada de aquecimento fora da medição após limpar o cache de faces. As versões Julia usaram `--heap-size-hint=650M`. O FlashCubical rodou aquecido em processo separado. O menor lote durou 3,248 s. O IC usa bootstrap pareado da mediana das razões entre os tempos médios dos blocos. [Algoritmo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+No Bonsai, o perfil registrou 15.914 de 2.097.152 raízes na floresta primal e 21.064 de 2.048.383 na dual. No ruído, as proporções foram maiores que 1/64 nas duas florestas. O piloto que forçou duas passadas também no ruído apresentou alocações menores e tempo maior. O índice empacotado de H₁ ficou como experimento, com a economia de memória registrada nos dados brutos. No Bonsai, as medianas de coleta passaram de 0,210 para 0,106 s. Grupos isolados mediram picos de 584,2 MiB e 578,7 MiB, com medianas de 0,496 e 0,380 s. Os picos incluem o aquecimento e a verificação.
+
+Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. Entre as versões Julia, a ordem e as localizações também coincidiram. Passaram 392 verificações focadas em Julia 1.12.5 e 392 em Julia 1.10.10, com checagem de limites. Cada grupo rodou individualmente com teto de 1 GiB e swap desativado. O pico da rodada foi de 672,0 MiB, com zero eventos de OOM. [Amostras, perfil, scripts e verificações](2026-12-01-cubical-counted-byte-forests-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
 | TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
 | TDARipserer.jl | `dd012ec` | Intervalos compactos em volumes de paleta |
 | TDARipserer.jl | `683259c` | Checagem vetorizada de testemunhas no colapso de Rips denso |
