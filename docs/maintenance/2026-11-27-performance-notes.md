@@ -1,4 +1,4 @@
-# Otimizações e benchmarks do JuliaTDA em novembro de 2026
+# Otimizações e benchmarks do JuliaTDA desde novembro de 2026
 
 A campanha de 26 a 30 de novembro melhorou a persistência exata em nuvens de pontos, imagens e volumes, o matching de diagramas e o agrupamento no Mapper e no ToMATo. Os maiores testes incluíram Mapper, DBSCAN e ToMATo com 1.048.576 pontos ou vértices, Rips até H₃ com 12.288 pontos, persistência cúbica em 256³ voxels e matching Wasserstein W₁ com até 393.216 intervalos em um dos diagramas. [Roadmap de desempenho](../../PERFORMANCE_ROADMAP.md) · [Como reproduzir os benchmarks](../../benchmarks/performance/README.md)
 
@@ -1068,10 +1068,26 @@ Em grupos separados para o ruído `UInt8`, o pico passou de 481,7 para 449,3 MiB
 
 Os extremos dos 658.666 intervalos das três entradas coincidiram com FlashCubical. Entre as duas versões Julia, a ordem e as localizações também coincidiram. Passaram 100 verificações focadas em Julia 1.12.5 e 100 em Julia 1.10.10, com checagem de limites. Os controles incluíram empates, zero com sinal, graus deslocados, intervalos de duração 255, intervalos essenciais e a redução cúbica em 3D. [Amostras, verificações e limites](2026-11-30-cubical-byte-events-results.jsonl)
 
+## Checagem vetorizada no colapso de Rips denso em 1º de dezembro
+
+No commit `683259c`, a busca de uma testemunha após deslocar uma aresta usa SIMD para verificar se sua vizinhança contém todos os vizinhos comuns da aresta. O caminho vetorizado atende tabelas densas de ranks com pelo menos 16 palavras por coluna. A verificação das arestas pelo rank e a ordem das testemunhas são as mesmas da revisão `d41c4bd`. [Algoritmo de colapso de Glisse e Pritam](https://doi.org/10.4230/LIPIcs.SoCG.2022.44)
+
+| Entrada | Intervalos | Julia anterior | Julia vetorizado | Perseus 6.1.0 | IC 95% da razão pareada Julia atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| S³, 2.176 pontos | 3.859 | 0,846 s | **0,781 s** | 1,440 s | 0,916–0,931 |
+| Elipsoide, 2.560 pontos | 4.550 | 1,103 s | **1,026 s** | 1,935 s | 0,922–0,953 |
+
+O cálculo inclui H₀–H₃ sobre F₂ a partir de matrizes Float32 já carregadas. O Julia usa colapso adaptativo e retorna as localizações junto com os extremos dos intervalos. Cada comparação entre as revisões Julia alternou oito pares de blocos com quatro chamadas por braço dentro do mesmo processo. O Perseus usou oito blocos de duas chamadas em outro processo, com a mesma afinidade a um núcleo lógico. O lote mais curto durou 2,860 s. A tabela usa medianas das chamadas e o intervalo usa bootstrap das razões entre as médias de cada par de blocos Julia. [Perseus](https://people.maths.ox.ac.uk/nanda/perseus/index.html)
+
+A vetorização terminou primeiro nos 16 de 16 pares de blocos Julia, com as mesmas alocações gerenciadas por chamada em cada entrada. Os extremos dos 8.409 intervalos coincidiram com o Perseus. As revisões Julia também preservaram os grafos ponderados e as localizações ordenadas. O piloto de 1.792 pontos registrou a eliminação simétrica de candidatos e o de 2.560 registrou a pré-alocação do vetor de vizinhos. A vetorização isolada teve a menor razão pareada nos dois pilotos.
+
+Passaram 686 verificações direcionadas de Rips em Julia 1.12.5 e 686 em Julia 1.10.10, com checagem de limites. Cada grupo rodou individualmente com teto de 1 GiB e swap desativado. O pico da rodada foi de 858,3 MiB, com zero eventos de OOM. [Amostras, hashes, scripts e verificações](2026-12-01-rips-dense-dominance-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `683259c` | Checagem vetorizada de testemunhas no colapso de Rips denso |
 | TDARipserer.jl | `68d0e9d`, `10d26c0`, `9a1fb8d`, `eeadb56`, `4e10448`, `a070b49`, `f2292e7`, `8c04d95`, `d3b142a`, `2157481`, `e83acc0` | Rips exato, cúbica, Alpha, memória cúbica 3D, inicialização, validação de distâncias e ranks compactos |
 | TDARipserer.jl | `98afb09`, `07af45b`, `ee1b06a` | Mesclagem paralela de chaves, reuso de vetores cúbicos e blocos retangulares na validação de Rips |
 | TDARipserer.jl | `f11af18`, `ab37f7e`, `8f9520f` | Extração SIMD e radix por peso, cubemap 2D sob demanda e busca esparsa de vizinhos |
