@@ -1491,6 +1491,24 @@ Um piloto separado de construção de espaços em MetricSpaces comparou a conver
 
 Passaram 103 verificações focadas em Julia 1.12.5 com checagem de limites. Os ensaios rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico de 569,9 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-occupied-grid-cells-results.jsonl)
 
+## 1 de dezembro — Conversão direta de listas de pontos no MetricSpaces
+
+O commit `4112b0a` valida as dimensões em uma passada sem guardar um vetor de comprimentos. A construção fica em vetores estáticos e converte diretamente para o mesmo tipo de coordenada devolvido pela revisão anterior. A otimização beneficia as listas usadas para alimentar o Mapper.
+
+| Entrada | Julia anterior | Julia atual | Alocação por chamada | KeplerMapper | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Conversão de 1.048.576 tuplas | 52,86 ms | 4,36 ms | 134,22 → 16,78 MB | — | 0,062–0,087 |
+| Conversão de 524.288 vetores | 19,42 ms | 4,05 ms | 67,11 → 8,39 MB | — | 0,193–0,215 |
+| Conversão de 262.144 pontos heterogêneos | 146,11 ms | 130,08 ms | 56,63 → 46,14 MB | — | 0,855–0,902 |
+| Mapper desde as tuplas, 1.048.576 pontos | 155,90 ms | 40,97 ms | 161,85 → 44,40 MB | — | 0,228–0,292 |
+| Mapper com limites do KeplerMapper, 262.144 pontos | 9,08 ms | 5,34 ms | 38,90 → 9,53 MB | 2,72 s | 0,584–0,593 |
+
+O teste ponta a ponta inclui a conversão da lista de coordenadas, a construção da cobertura, o refinador trivial e o nervo simples. Na comparação com KeplerMapper 2.1.0, ambos receberam a mesma lista de pares, os mesmos limites já ajustados e uma única classe por célula. Os hashes de membros e arestas coincidiram em 142 vértices e 282 arestas. A conversão para a matriz NumPy entrou no tempo do KeplerMapper. [API do KeplerMapper](https://kepler-mapper.scikit-tda.org/en/latest/reference/stubs/kmapper.KeplerMapper.html)
+
+Os tempos são medianas das medianas de seis blocos pareados de pelo menos 3,4 s por versão em um núcleo. O intervalo de confiança reamostra os pares de blocos. A versão Julia anterior e a atual produziram objetos do mesmo tipo e com os mesmos pontos. Nos ensaios completos, também coincidiram as coberturas e os grafos. No Mapper de 1.048.576 pontos, a fração acumulada de tempo no coletor de lixo foi de 61,5% na versão anterior e 28,0% na atual.
+
+Rodaram 304 testes do MetricSpaces, 10 verificações da Aqua, 17 controles de compatibilidade do construtor e 103 testes focados do TDAmapper em Julia 1.12.5. O Julia 1.10.10 passou em 36 testes de tipos e de compatibilidade do construtor. O commit `4d3b217` ajusta apenas a asserção de entrada vazia. O erro de entrada vazia coincide com a revisão anterior em cada versão do Julia. O primeiro escopo de testes atingiu 1 GiB e concluiu a Aqua antes de parar na importação da dependência opcional de testes. A suíte de execução foi repetida separadamente com as dependências de testes no ambiente. Os benchmarks rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico de 583,1 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-metricspaces-static-point-input-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1582,6 +1600,7 @@ Passaram 103 verificações focadas em Julia 1.12.5 com checagem de limites. Os 
 | MetricSpaces.jl | `d4bcefa`, `c05a2fd`, `230f599`, `735bab7` | Curvas de Euler, estimativas euclidianas de densidade e conversão direta de coordenadas |
 | MetricSpaces.jl | `254fc5b`, `02300ee` | Matrizes por coluna e consultas indexadas em ordem espacial |
 | MetricSpaces.jl | `07796a5`, `992eb21` | Máscaras compactas no CUDA e descoberta antecipada da paleta de bytes |
+| MetricSpaces.jl | `4112b0a` | Conversão direta de listas de pontos em vetores estáticos |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
 | TDAmapper.jl | `3475000`, `6f883a5` | DBSCAN em grade e nervo por uma passada de incidências |
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
