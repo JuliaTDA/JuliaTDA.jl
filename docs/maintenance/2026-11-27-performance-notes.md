@@ -1245,6 +1245,18 @@ Os 30.720 intervalos coincidiram bit a bit com a referência Julia do grafo de v
 
 No elipsoide de 4.096 pontos, as alocações gerenciadas caíram de 136,25 para 1,84 MB por chamada. Na esfera, caíram de 153,21 para 2,57 MB. O pico isolado na primeira chamada da esfera, incluindo a inicialização, foi de 481,0 MiB no modo denso e 316,4 MiB no modo ponto a ponto. Na nuvem de 12.288 pontos, a matriz densa Float64 sozinha exigiria 1,125 GiB. Os testes e ensaios rodaram em um núcleo, um processo por vez, com teto de 1 GiB e swap desativado. O pico geral foi de 690,3 MiB, com zero eventos de OOM. [Amostras, receitas e picos por processo](2026-12-01-rips-pointwise-h0-results.jsonl)
 
+## Uma avaliação por par no Prim euclidiano
+
+O commit `bb2e335` mantém os vértices ainda ativos em um prefixo compacto. A remoção troca o vértice selecionado pelo último do prefixo, preservando os rótulos originais para ordenar símplices empatados. Cada par de pontos é avaliado uma vez. Com raio automático, essa distância atualiza a excentricidade dos dois extremos. O último vértice usa as distâncias já acumuladas.
+
+| Entrada | Julia ponto a ponto anterior | Julia atual | SciPy 1.17.1 | fastcluster 1.3.0 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Esfera S³ Float32, 6.144 pontos | 48,73 ms | 17,06 ms | 173,26 ms | 50,62 ms | 0,362–0,368 |
+| Nuvem 3D Float64, 8.192 pontos, raio automático | 86,29 ms | 35,55 ms | — | — | 0,423–0,432 |
+| Nuvem 4D Float64, 12.288 pontos | 187,01 ms | 65,41 ms | 752,18 ms | 200,54 ms | 0,360–0,372 |
+
+O fastcluster foi medido novamente na nuvem de 12.288 pontos. As demais referências externas vêm da rodada anterior com as mesmas coordenadas e a mesma afinidade de CPU. Os pares Julia alternaram em seis blocos por revisão, com duração mínima de 3,400 s. Os hashes dos 26.624 intervalos, de seus símplices e dos limiares coincidiram com a referência anterior nas três nuvens. Passaram 319 verificações em Julia 1.12.5 e 319 em Julia 1.10.10, com checagem de limites. Os grupos rodaram isolados com pico de 407,6 MiB, teto de 1 GiB, swap desativado e zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-single-scan-h0-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
