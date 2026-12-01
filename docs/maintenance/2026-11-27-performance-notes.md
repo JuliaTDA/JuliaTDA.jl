@@ -1431,6 +1431,25 @@ Nos ensaios do Mapper, as revisões Julia partiram da lente residente e usaram o
 
 No piloto com um milhão de pontos, o redutor de extremos aplicado separadamente por eixo foi mais rápido do que o laço manual que calculava os dois extremos juntos. No perfil após a mudança, reservar o vetor de ligações do nervo apareceu em 1108 de 2617 amostras. Passaram 75 verificações focadas em Julia 1.12.5 com checagem de limites e duas threads, incluindo os efeitos de um ajuste personalizado sobre a lente. Os ensaios rodaram um escopo por vez com teto de 1 GiB, swap desativado, pico de 381,2 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-axis-fit-results.jsonl)
 
+## 1 de dezembro — Nervo do Mapper com incidências em blocos
+
+O commit `eebeb1f` reutiliza os vetores de incidências em blocos de 32.768 pontos e soma as contribuições de cada par de conjuntos em um vetor triangular de contagens. O caminho se aplica aos nervos simples e com limiar em coberturas ordenadas de baixa ou média sobreposição. As guardas limitam o custo do acumulador ao espaço de um vetor de índices por ponto, com até 1.024 conjuntos. Pontos repetidos no mesmo conjunto contribuem uma única vez. Listas desordenadas ou IDs fora da faixa mantêm os caminhos anteriores.
+
+| Entrada | Julia anterior | Julia atual | Redução da alocação por chamada | KeplerMapper | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mapper 2D com Jaccard, 1.048.576 pontos | 223,64 ms | 218,12 ms | 6,25 MB | — | 0,971–0,993 |
+| Mapper 2D com nervo simples, 1.048.576 pontos | 223,09 ms | 221,12 ms | 6,50 MB | — | 0,981–0,998 |
+| Nervo isolado 2D, MinCount, 1.048.576 pontos | 100,68 ms | 10,98 ms | 6,51 MB | — | 0,106–0,110 |
+| Nervo isolado 2D, sobreposição moderada, 524.288 pontos | 7,77 ms | 8,43 ms | 3,28 MB | — | 1,074–1,095 |
+| Nervo isolado 2D, MinCount, 262.144 pontos | 2,17 ms | 2,27 ms | 1,60 MB | 1.345,18 ms | 1,042–1,051 |
+| Nervo isolado 2D, alta sobreposição, 262.144 pontos | 29,10 ms | 28,97 ms | 0,00 MB | — | 0,988–1,002 |
+
+Os ensaios completos partem da lente residente e incluem a geração dos membros e do grafo. KeplerMapper 2.1.0 recebeu as mesmas listas de membros no controle do nervo isolado e usou três pontos compartilhados como limiar. Os grafos coincidiram, incluindo seus hashes de arestas. Cada braço rodou seis blocos de pelo menos 3,4 s em um núcleo. Os tempos da tabela são medianas das medianas dos blocos. O intervalo de confiança reamostra os seis pares de blocos. [GraphNerve do KeplerMapper](https://kepler-mapper.scikit-tda.org/en/latest/reference/stubs/kmapper.GraphNerve.html)
+
+No nervo isolado com 1.048.576 pontos, o percentil 90 ficou em 102,67 ms antes e 102,20 ms depois, pela mediana dos percentis dos blocos. Nos casos isolados de 262.144 e 524.288 pontos, economizar alocação custou cerca de 5% e 8% na mediana, respectivamente. No perfil do Mapper completo com Jaccard, a construção da cobertura apareceu em 2115 de 2453 amostras e o nervo em 312. Montar os vetores de membros da cobertura é o próximo ponto a investigar.
+
+O piloto com as duas primeiras incidências empacotadas economizou alocação nas coberturas de menor sobreposição, com tempos parecidos. Remover a reserva inicial e crescer a lista encadeada perdeu tempo e aumentou as alocações. Passaram 84 verificações focadas em Julia 1.12.5 com checagem de limites e duas threads, incluindo pontos repetidos e interseções entre vários blocos. Os ensaios rodaram um escopo por vez com teto de 1 GiB, swap desativado, pico de 380,7 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-blocked-nerve-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1438,6 +1457,7 @@ No piloto com um milhão de pontos, o redutor de extremos aplicado separadamente
 | TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
 | TDAmapper.jl | `b741c10` | Alocação exata dos vetores de membros de coberturas ordenadas |
 | TDAmapper.jl | `bf2e06c` | Ajuste de intervalos em 2D com menos cópias da lente |
+| TDAmapper.jl | `eebeb1f` | Reuso de incidências em blocos nas coberturas ordenadas |
 | TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
