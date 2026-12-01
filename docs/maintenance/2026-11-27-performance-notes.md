@@ -1310,6 +1310,24 @@ Os tempos partem das coordenadas residentes e incluem a produção dos intervalo
 
 Os hashes dos 229.376 intervalos, dos símplices e dos limiares coincidiram entre as revisões Julia. As contagens de componentes e os extremos finitos também coincidiram nas três comparações com fastcluster. Passaram 413 verificações em Julia 1.12.5 e 413 em Julia 1.10.10 com checagem de limites. As 33 verificações da nova varredura também passaram com NearestNeighbors 0.4.20. Outras 55 verificações compararam o Prim nas onze dimensões inteiras de 6 a 16. Os pilotos incluem a escolha de eixos pela amplitude, que piorou com valores extremos, e duas versões intermediárias com perda de inferência corrigida antes da medição oficial. Os ensaios rodaram um por vez, com teto de 1 GiB e swap desativado. O pico foi de 467,9 MiB, com zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-blocked-prim-results.jsonl)
 
+## 1 de dezembro — Wasserstein esparso com folhas SIMD
+
+O commit `9507508` vetoriza a contagem e a escrita das arestas elegíveis em folhas de até 32 colunas. A máscara preserva a ordem das arestas e permite uma escrita contígua quando toda a folha é elegível. Cada grafo usa 320 bytes adicionais para um vetor temporário reutilizado. Em W₂, o cálculo conserva a raiz e o arredondamento antes de elevar ao quadrado. No matching, o menor peso restante permite encerrar a varredura de faixas em caminhos que já têm um terminal melhor.
+
+| Diagramas sintéticos | Julia anterior | Julia atual | Hera 3.13.0, δ = 1% | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Diádicos 4.096 × 4.096, W₁ | 78,15 ms | 70,34 ms | 354,76 ms | 0,899–0,904 |
+| Diádicos 4.096 × 4.096, W₂ | 234,87 ms | 232,05 ms | 2.590,21 ms | 0,958–1,017 |
+| Diádicos 8.192 × 8.192, W₂ | 1.472,91 ms | 1.429,07 ms | 7.637,39 ms | 0,967–0,974 |
+| 512 grupos, 32.768 × 40.960, W₂ | 85,73 ms | 84,68 ms | 50.452,36 ms | 0,961–0,995 |
+| 128 grupos densos, 16.384 × 24.576, W₂ | 370,11 ms | 366,20 ms | — | 0,969–1,001 |
+
+Os tempos partem dos diagramas já carregados e medem a chamada de distância. Cada revisão Julia rodou seis blocos de pelo menos 3,4 s, com ordem alternada em um núcleo. O intervalo usa reamostragem das seis razões pareadas entre medianas dos blocos. As duas revisões Julia devolveram os mesmos valores de distância e os mesmos pares de índices para as cinco entradas. O Hera fornece uma referência aproximada para distância. O erro observado ficou dentro do δ solicitado. Com δ = 10⁻⁶, as medianas do Hera foram 585,19 ms e 3.154,32 ms nos casos 4.096 × 4.096 e 9.452,49 ms em W₂ no caso 8.192 × 8.192. [Documentação do GUDHI Hera](https://gudhi.inria.fr/python/latest/wasserstein_distance_user.html)
+
+No piloto, o grafo W₂ 32.768 × 40.960 caiu de 25,63 para 22,07 ms. Em um caso de grupos densos, subiu de 21,08 para 22,39 ms. O solver denso por grupo reduziu seu tempo isolado de 278,61 para 235,15 ms nesse caso. Sua regra de empate difere da usada pelo solver esparso, que continua no código. Acrescentar arestas com redimensionamento piorou a construção e aumentou as alocações.
+
+Passaram 408 verificações da suíte de matching em Julia 1.12.5 e 408 em Julia 1.10.10 com checagem de limites. Os processos rodaram um por vez, com teto de 1 GiB, swap desativado e pico registrado de 689,9 MiB, sem eventos de OOM. O caso com 512 grupos retomou os pares de medição após uma interrupção, com o mesmo hash de saída. [Amostras, receitas e verificações](2026-12-01-wasserstein-sparse-speed-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1318,6 +1336,7 @@ Os hashes dos 229.376 intervalos, dos símplices e dos limiares coincidiram entr
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
 | TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
+| TDAPersistenceDiagrams.jl | `9507508` | Folhas vetorizadas e poda das faixas restantes no Wasserstein esparso |
 | TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
 | TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
 | TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
