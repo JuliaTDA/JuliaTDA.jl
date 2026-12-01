@@ -1342,6 +1342,28 @@ A chamada de distância foi medida em seis blocos pareados de pelo menos 3,4 s p
 
 Passaram 412 verificações em Julia 1.12.5 e 412 em Julia 1.10.10 com checagem de limites. Os processos rodaram um por vez, com teto de 1 GiB, swap desativado e pico registrado de 502,8 MiB, sem eventos de OOM. [Amostras, perfil e verificações](2026-12-01-wasserstein-component-order-results.jsonl)
 
+## 1 de dezembro — Colunas compactas no Wasserstein esparso
+
+O commit `872970a` guarda os índices das colunas em `UInt16` para grafos com até 65.535 colunas. A montagem das folhas e a distribuição por peso usam a mesma largura de índice. Os pesos, potenciais e comparações continuam em `Float64`. As cinco entradas devolveram os mesmos pares de índices e as mesmas distâncias.
+
+| Entrada | Julia anterior | Julia atual | Redução da alocação por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Diádicos misturados, 4.096 × 4.096, W₁ | 68,83 ms | 68,07 ms | 3,40 MB | 0,968–0,993 |
+| Diádicos misturados, 8.192 × 8.192, W₂ | 1.449,42 ms | 1.441,74 ms | 12,14 MB | 0,962–1,003 |
+| Diádicos misturados, 16.384 × 16.384, W₂ | 3.301,73 ms | 3.267,46 ms | 24,81 MB | 0,958–0,996 |
+| 128 grupos densos, 16.384 × 24.576, W₂ | 325,20 ms | 252,69 ms | 6,29 MB | 0,767–0,793 |
+| 512 grupos, 32.768 × 40.960, W₂ | 94,09 ms | 92,70 ms | 2,76 MB | 0,974–0,992 |
+
+Cada revisão rodou seis blocos de pelo menos 3,4 s em um núcleo, com ordem alternada e diagramas carregados. A alocação é medida pela Julia durante cada chamada. Os intervalos usam as medianas dos blocos pareados.
+
+No grafo W₂ de 8.192 × 8.192 com 6.070.952 arestas reais, só o solver Julia passou de 1.346,53 para 1.295,80 ms. O LAPJVsp do SciPy 1.17.1 levou 8.932,47 ms no mesmo grafo residente, com uma coluna privada de exclusão por linha. O custo da exclusão foi representado pelo menor subnormal positivo para conservar a aresta no CSR do SciPy. Os dois solvers devolveram os mesmos pares e o mesmo custo calculado com os pesos originais. Em uma comparação anterior de distância completa, o Hera levou 7.637,39 ms com tolerância relativa de 1% no mesmo par de diagramas. [Documentação do LAPJVsp](https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.min_weight_full_bipartite_matching.html) · [Documentação do Hera](https://gudhi.inria.fr/python/latest/wasserstein_distance_user.html)
+
+No caso dos 128 grupos densos, a fase isolada de montagem do grafo caiu de 162,28 para 94,73 ms. Distribuir as arestas por peso ficou entre 11,74 e 11,91 ms. Cada fase acumulou pelo menos 3,4 s de medição.
+
+O piloto com um limite adicional antes de carregar o potencial da coluna aumentou o tempo do solver misturado. Agrupar potencial e ocupação na mesma célula também piorou esse caso. Guardar os custos diretamente na fila de prioridade teve resultados mistos entre entradas e larguras de índice.
+
+Passaram 416 verificações de matching com checagem de limites em cada versão, Julia 1.10.10 e 1.12.5, incluindo a coluna 65.535 e a primeira coluna que exige o caminho de 32 bits. Os processos rodaram um por vez, com teto de 1 GiB, swap desativado, pico registrado de 447,1 MiB e zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-wasserstein-compact-columns-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1352,6 +1374,7 @@ Passaram 412 verificações em Julia 1.12.5 e 412 em Julia 1.10.10 com checagem 
 | TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
 | TDAPersistenceDiagrams.jl | `9507508` | Folhas vetorizadas e poda das faixas restantes no Wasserstein esparso |
 | TDAPersistenceDiagrams.jl | `77d5af8` | Ordem estável de grupos com colunas independentes no Wasserstein |
+| TDAPersistenceDiagrams.jl | `872970a` | Índices compactos de colunas no grafo do Wasserstein |
 | TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
 | TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
 | TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
