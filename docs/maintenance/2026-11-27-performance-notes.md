@@ -1753,10 +1753,27 @@ Em 16.384 e 32.768 pontos, o Julia ficou à frente do SciPy. Em 65.536 pontos, a
 
 Passaram 1.168 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 861 no Julia 1.10.10, incluindo a suíte geodésica. As duas versões conferiram 216 matrizes completas e recortes em nuvens Float32 e Float64. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 373,5 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-csr-results.jsonl)
 
+## 1 de dezembro — Ordem espacial para buscas e caminhos geodésicos
+
+O commit `dcb7030` reutiliza a ordem dos pontos na árvore k-d para percorrer as consultas de vizinhança e numera os vértices da adjacência nessa mesma ordem. A montagem continua a resolver escolhas recíprocas na ordem original. Dijkstra percorre a adjacência espacial e as distâncias voltam à ordem de entrada antes do retorno. O caminho é usado a partir de 16.384 pontos e quatro origens selecionadas nas nuvens que usam a árvore.
+
+No diagnóstico de 65.536 pontos, com a adjacência pronta e 16 origens, a fila binária levou 71,7 ms na ordem original e 54,3 ms na ordem espacial. A fila com quatro filhos e prioridades contíguas levou 51,8 ms na ordem espacial. A fila radix levou 63,7 ms nessa ordem. As distâncias coincidiram em todos os experimentos. [Filas radix e caminhos mínimos](https://doi.org/10.1145/77600.77615)
+
+| Pontos | Origens | Julia `982db6e` | Julia atual | SciPy 1.17.1 | IC 95% atual/anterior | IC 95% Julia/SciPy |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16.384 | 16 | 40,54 ms | 35,91 ms | 54,09 ms | 0,8762–0,9002 | 0,6598–0,6679 |
+| 32.768 | 4 | 76,26 ms | 46,91 ms | 76,75 ms | 0,5956–0,6388 | 0,6032–0,6218 |
+| 65.536 | 16 | 264,61 ms | 194,15 ms | 257,93 ms | 0,7089–0,7481 | 0,7473–0,7563 |
+
+Cada mediana veio de seis blocos de pelo menos 3,6 s em um núcleo. A medição cobre as mesmas linhas em nuvens euclidianas 2D com `k=8`, da construção do grafo ao retorno das distâncias. As revisões Julia coincidiram bit a bit. As saídas também coincidiram exatamente com o SciPy. Com 65.536 pontos, a alocação total por chamada foi de 28,46 MB na revisão anterior e 28,99 MB na atual. [Implementação dos caminhos mínimos no SciPy](https://github.com/scipy/scipy/blob/v1.17.1/scipy/sparse/csgraph/_shortest_path.pyx)
+
+Passaram 1.175 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 868 no Julia 1.10.10, incluindo a suíte geodésica. A validação incluiu origens repetidas, pesos zero, componentes separados e tamanhos irregulares. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 364,6 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-spatial-order-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `dcb7030` | Ordem espacial nas consultas e nos caminhos para origens selecionadas |
 | MetricSpaces.jl | `982db6e` | Montagem direta da adjacência ponderada em buscas indexadas |
 | MetricSpaces.jl | `deeedc3` | Árvore k-d exata na construção dos grafos geodésicos |
 | MetricSpaces.jl | `0c70783` | Distâncias geodésicas limitadas às origens pedidas |
