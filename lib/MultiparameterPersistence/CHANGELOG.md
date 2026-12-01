@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify exact rational presentation-distance certificates and compute exact
+  distances between free presentations and from a presentation to zero.
 - Compute slice barcodes for positive affine directions.
 - Represent multiple minimal simplex grades and build discretized Sublevel Flood complexes.
 - Compute Euler surfaces with prefix sums and Hilbert surfaces with exact

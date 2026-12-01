@@ -231,7 +231,6 @@ end
         length(F.simplices)*delta/(.7*sqrt(exp(1)))+1e-12
 end
 
-
 @testset "Free cycles and unused samples in bigraded Betti tables" begin
     # The last edge creates a cycle at the join of two incomparable grades.
     simplices = [(1,), (2,), (3,), (1, 2), (2, 3), (1, 3), (1, 2, 3)]
@@ -272,3 +271,6 @@ end
 end
 
 include("multicritical_flood.jl")
+include("presentation_chain.jl")
+include("presentation_matching.jl")
+include("presentation_zero.jl")
