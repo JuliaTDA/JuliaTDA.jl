@@ -1699,10 +1699,28 @@ As medianas vieram de seis blocos de pelo menos 3,6 s em um núcleo, da nuvem de
 
 Passaram 671 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 364 no Julia 1.10.10, incluindo a suíte geodésica. Os 270 testes em comum de vizinhança e paridade Manhattan cobriram empates, duplicatas e coordenadas em escalas diferentes. Os escopos rodaram em série com teto de 1 GiB e swap desativado. O maior pico foi de 741,2 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-manhattan-results.jsonl)
 
+## 1 de dezembro — Distâncias geodésicas de origens selecionadas
+
+O commit `0c70783` acrescenta `sources` a `geodesic_distance`. A função monta o grafo da nuvem inteira, executa Dijkstra apenas para as origens pedidas e devolve uma matriz com uma linha por origem. A ordem e as repetições dos índices são preservadas. O exemplo do canal dobrado passou a pedir diretamente a única linha que usa.
+
+| Nuvem | Pontos | Origens | k | Julia anterior e recorte | Julia com `sources` | SciPy 1.17.1 com `indices` | Alocação Julia por chamada |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grupos separados | 4.096 | 1 | 5 | 123,68 ms | 5,68 ms | 4,67 ms | 136,55 MB → 2,16 MB |
+| Quadrado uniforme | 16.384 | 16 | 8 | — | 126,49 ms | 56,35 ms | 17,08 MB |
+
+Em 4.096 pontos, a linha calculada coincidiu bit a bit com o recorte da matriz completa. O IC 95% da razão de tempo atual/anterior ficou em 0,0453–0,0463. Em 16.384 pontos, a matriz pedida tem 2 MiB. A matriz completa teria 2 GiB, acima do teto do ensaio. Os valores coincidiram exatamente com o SciPy. Cada mediana veio de seis blocos de pelo menos 3,6 s em um núcleo. [Seleção de origens no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.sparse.csgraph.dijkstra.html)
+
+No diagnóstico de matriz completa, com grupos separados e 4.096 pontos, a coleta de lixo consumiu 68,2% do tempo. Preencher uma matriz já alocada com `Inf` levou 7,85 ms por chamada. Esses números incluem o efeito do limite de memória e da configuração de heap do ensaio.
+
+No diagnóstico com 16.384 pontos, a construção do grafo levou em média 84,8 ms por chamada. Calcular as 16 linhas depois que o grafo estava pronto levou 14,0 ms. A busca de vizinhos e a montagem da adjacência concentram a próxima oportunidade de ganho nesse caso.
+
+Passaram 779 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 472 no Julia 1.10.10, incluindo a suíte geodésica. As duas versões conferiram 96 recortes distintos da matriz anterior. Os escopos rodaram em série com teto de 1 GiB e swap desativado. O maior pico foi de 407,0 MiB e nenhum escopo foi encerrado por falta de memória. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-sources-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `0c70783` | Distâncias geodésicas limitadas às origens pedidas |
 | MetricSpaces.jl | `f9a4df7` | Poda exata de vizinhos Manhattan na construção do grafo geodésico |
 | MetricSpaces.jl | `d3c6f5c` | Transposição da saída geodésica restrita a componentes conexos |
 | MetricSpaces.jl | `137315a` | Adjacência compacta, fila Dijkstra reutilizável e poda exata na busca geodésica |
