@@ -1564,10 +1564,29 @@ Na investigação da busca 8D, consultas com pontos estáticos reduziram o tempo
 
 Passaram 221 verificações com NearestNeighbors 0.4.29, 221 com 0.4.20 e 413 verificações da suíte de Rips reduzido, incluindo os testes de H₀ que usam as mesmas caixas. Os escopos rodaram um por vez com teto de 1 GiB, swap desativado, pico de 488,3 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-rips-tight-radius-bounds-results.jsonl)
 
+## 1 de dezembro — Vetores topológicos truncados sem materializar os pares
+
+O commit `8e41b8b` guarda em um heap somente os `k` maiores valores. A busca prioriza um prefixo das barras mais persistentes e termina quando a próxima meia persistência é menor ou igual ao menor valor no heap. Para cada barra, basta considerar até `k` extremos anteriores por direção do plano. Um parceiro fora da lista em sua direção de maior diferença já tem `k` concorrentes com distância limitada igual ou maior. Nos diagramas compactos em que a meia persistência mínima cobre o diâmetro, a cauda dispensa ordenação. O espaço de trabalho é linear no número de barras e no comprimento da saída. [Definição do vetor na publicação original](https://geometrica.saclay.inria.fr/Steve.Oudot/papers/coo-stbp3ds-15/coo-stbp3ds-15.pdf#page=6)
+
+| Entrada | k | Julia anterior | Julia atual | GUDHI 3.13.0 | SciPy 1.17.1 em blocos | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sintético disperso, 4.096 barras | 10 | 430,24 ms | 25,22 µs | 259,48 ms | 384,11 ms | 448,32 MB → 199,10 kB | 0,000058–0,000059 |
+| Sintético concentrado, 4.096 barras | 10 | 413,60 ms | 92,39 µs | 295,90 ms | 554,30 ms | 448,32 MB → 231,90 kB | 0,000214–0,000242 |
+| Saída longa, 1.024 barras | 512 | 14,69 ms | 30,21 µs | 8,82 ms | 25,91 ms | 22,46 MB → 48,18 kB | 0,00203–0,00213 |
+| Controle pequeno, 24 barras | 10 | 3,91 µs | 0,534 µs | 39,84 µs | 19,94 µs | 15,47 kB → 1,60 kB | 0,136–0,139 |
+| H₁ do Bonsai 128³, 25.117 barras | 10 | — | 169,33 µs | — | 11,401 s | 889,93 kB | — |
+| Sintético disperso, 262.144 barras | 10 | — | 2,84 ms | — | — | 11,23 MB | — |
+| Sintético concentrado, 65.536 barras | 10 | — | 1,83 ms | — | — | 4,11 MB | — |
+
+Cada célula é a mediana de seis blocos de pelo menos 3,6 s, em um núcleo, com o diagrama já em memória. As revisões Julia foram pareadas em ordem alternada. Em outro escopo, o GUDHI chamou o vetorizador público após ordenar as barras por persistência decrescente. Nessa versão, o triângulo superior usa o limite da coluna, e a ordenação garante que esse seja o menor dos dois limites. O tempo inclui a ordenação. O adaptador SciPy percorreu os pares em faixas de 512 barras, com seleção parcial em NumPy. A saída coincidiu bit a bit em todas as comparações. O GUDHI foi medido até 4.096 barras, porque sua implementação materializa matrizes quadradas. Os três diagramas maiores foram verificados com uma varredura independente dos pares que podiam atingir o último valor devolvido. [Código do GUDHI](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/vector_methods.html#TopologicalVector) · [Distâncias do SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.distance.cdist.html)
+
+Passaram 1.589 verificações do pacote em Julia 1.12.5. A verificação de tarefas persistentes do Aqua ficou pendente após atingir o teto de memória. As outras verificações do Aqua passaram. O grupo de doctests registrou zero casos pela condição de versão existente. As versões 1.12.5 e 1.10.10 também passaram em 800 comparações diferenciais cada, com checagem de limites. Os escopos rodaram um por vez com teto de 1 GiB e swap desativado. Os picos foram 512,5 MiB para Julia e 492,0 MiB para a comparação externa. As verificações concluídas usaram o ambiente resolvido pelo Pkg.test, com pico de 552,4 MiB nos escopos de teste que terminaram. [Amostras, receitas e verificações](2026-12-01-topological-vector-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDAPersistenceDiagrams.jl | `8e41b8b` | Busca exata dos maiores pares para vetores topológicos |
 | TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
 | TDAmapper.jl | `b741c10` | Alocação exata dos vetores de membros de coberturas ordenadas |
 | TDAmapper.jl | `bf2e06c` | Ajuste de intervalos em 2D com menos cópias da lente |
