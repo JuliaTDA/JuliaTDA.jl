@@ -1083,10 +1083,26 @@ A vetorização terminou primeiro nos 16 de 16 pares de blocos Julia, com as mes
 
 Passaram 686 verificações direcionadas de Rips em Julia 1.12.5 e 686 em Julia 1.10.10, com checagem de limites. Cada grupo rodou individualmente com teto de 1 GiB e swap desativado. O pico da rodada foi de 858,3 MiB, com zero eventos de OOM. [Amostras, hashes, scripts e verificações](2026-12-01-rips-dense-dominance-results.jsonl)
 
+## Localizações compactas em volumes de paleta em 1º de dezembro
+
+O commit `dd012ec` guarda identificadores de células e códigos de grades durante as duas florestas e a redução de H₁ dos volumes atendidos pelo caminho de paleta. Os intervalos recebem metadados compactos ao sair da redução. A ordenação usa contagem estável para graus inteiros e uma tabela de durações Float64 exatas para grandes diagramas com grades normalizadas a partir de bytes. Outras paletas recorrem à ordenação de durações decodificadas.
+
+| Entrada | Intervalos | Julia anterior | Julia compacto | FlashCubical 0.1.0 | Alocações Julia por chamada | IC 95% compacto/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ruído de bytes normalizados, 96³ | 319.089 | 0,979 s | 0,815 s | 0,595 s | 162,14 → 133,88 MB | 0,698–0,839 |
+| Bonsai, graus inteiros em Float64, 128³ | 48.222 | 0,909 s | 0,902 s | 0,407 s | 153,08 → 149,91 MB | 0,988–1,001 |
+
+Os tempos cobrem H₀–H₂ sobre F₂ a partir dos volumes residentes em Float64, com um núcleo lógico. Os seis blocos alternaram os braços Julia dentro do mesmo processo, e o FlashCubical rodou aquecido em processo separado. O menor lote durou 4,685 s. O intervalo de 95% usa bootstrap da mediana da razão dos tempos médios de cada par de blocos Julia. O Julia compacto venceu 6 blocos de ruído e 5 blocos do Bonsai. [Algoritmo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+No ruído de 96³, a mediana do tempo de coleta de lixo passou de 0,670 para 0,528 s na série pareada, com `--heap-size-hint=525M` nos dois braços. Grupos isolados para cada versão Julia mediram picos de 621,2 MiB e 571,5 MiB. Nessas séries, as medianas foram 0,909 e 0,804 s, respectivamente. O pico do grupo inclui a compilação inicial e a verificação.
+
+Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. As duas versões Julia também preservaram a ordem e as localizações. Passaram 584 verificações focadas em Julia 1.12.5 e 584 em Julia 1.10.10, com checagem de limites. Cada grupo válido rodou individualmente com teto de 1 GiB, swap desativado e zero eventos de OOM. O maior pico entre as medições foi de 727,4 MiB. A suíte no Julia 1.10 atingiu o teto de 1.024,0 MiB e completou as verificações. [Amostras, hashes, scripts e verificações](2026-12-01-cubical-volume-palette-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `dd012ec` | Intervalos compactos em volumes de paleta |
 | TDARipserer.jl | `683259c` | Checagem vetorizada de testemunhas no colapso de Rips denso |
 | TDARipserer.jl | `68d0e9d`, `10d26c0`, `9a1fb8d`, `eeadb56`, `4e10448`, `a070b49`, `f2292e7`, `8c04d95`, `d3b142a`, `2157481`, `e83acc0` | Rips exato, cúbica, Alpha, memória cúbica 3D, inicialização, validação de distâncias e ranks compactos |
 | TDARipserer.jl | `98afb09`, `07af45b`, `ee1b06a` | Mesclagem paralela de chaves, reuso de vetores cúbicos e blocos retangulares na validação de Rips |
