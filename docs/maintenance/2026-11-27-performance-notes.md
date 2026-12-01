@@ -1399,11 +1399,29 @@ No piloto com sobreposição alta e membros repetidos, contar por listas encadea
 
 As medições rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico registrado de 416,9 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-counted-nerve-results.jsonl)
 
+## 1 de dezembro — Alocação exata das coberturas do Mapper
+
+O commit `b741c10` conta os membros de cada intervalo ou célula em uma primeira passada e preenche vetores com comprimento exato na segunda. Em 1D, o caminho entra quando a razão entre o número de pontos da lente e o número de intervalos atinge 8.192. Em 2D, ele se aplica a grades densas indexadas a partir de 131.072 pontos. Até 262.144 pontos e 255 intervalos por eixo, a grade guarda os quatro extremos de cada busca em bytes, com até 1 MiB de memória temporária. A ordem dos intervalos, das células e dos IDs é preservada. Ambas as passadas consultam os mesmos limites fechados.
+
+| Entrada | Julia anterior | Julia atual | Redução da alocação por chamada | KeplerMapper | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mapper 1D, 1.048.576 pontos | 199,20 ms | 128,07 ms | 16,07 MB | — | 0,632–0,657 |
+| Mapper 2D, 1.048.576 pontos | 588,20 ms | 317,70 ms | 26,32 MB | — | 0,535–0,548 |
+| Mapper 2D, 262.144 pontos concentrados | 13,64 ms | 12,83 ms | 4,52 MB | — | 0,929–0,970 |
+| Cobertura 2D, 524.288 pontos, sobreposição alta | 852,60 ms | 308,05 ms | 61,42 MB | — | 0,357–0,370 |
+| Cobertura 1D, 1.048.576 pontos, limites do KeplerMapper | 192,75 ms | 26,29 ms | 16,53 MB | 265,62 ms | 0,135–0,138 |
+| Cobertura 1D, 65.536 pontos | 0,51 ms | 0,50 ms | 0,00 MB | — | 0,969–0,977 |
+
+As duas revisões Julia usaram as mesmas lentes residentes, coberturas e parâmetros. As medições do Mapper incluem a cobertura e a montagem do grafo com o refinador trivial. A comparação da cobertura isolada com KeplerMapper 2.1.0 parte dos mesmos limites já ajustados. Coincidiram os vetores de membros, a ordem das células e, nas chamadas completas, os grafos. Os braços usaram seis blocos de pelo menos 3,4 s em um núcleo. O intervalo usa as medianas dos blocos pareados. [Coberturas do KeplerMapper](https://kepler-mapper.scikit-tda.org/en/latest/reference/stubs/kmapper.Cover.html)
+
+Os pilotos avaliaram reservas por amostragem e armazenamento dos intervalos encontrados em pares de 16 bits e tuplas de 8 ou 16 bits. Recalcular as buscas foi mais rápido nas grades maiores e manteve menor alocação. A primeira regra de ativação perdeu tempo em 65.536 pontos em 1D e ao repetir as buscas na grade concentrada. Os seletores finais mantêm a passada única nas coberturas menores e guardam os intervalos quando o vetor temporário cabe no limite de 1 MiB. No perfil final do Mapper 2D, 2665 de 3910 amostras passaram pela construção da cobertura, com 1153 na materialização da segunda coordenada da lente. Passaram 54 verificações focadas em Julia 1.12.5, com checagem de limites e duas threads. Os processos rodaram um escopo por vez com teto de 1 GiB, swap desativado, pico registrado de 439,2 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-exact-pullback-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
 | TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
+| TDAmapper.jl | `b741c10` | Alocação exata dos vetores de membros de coberturas ordenadas |
 | TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
