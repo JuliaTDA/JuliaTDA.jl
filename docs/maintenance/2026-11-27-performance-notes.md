@@ -1328,6 +1328,20 @@ No piloto, o grafo W₂ 32.768 × 40.960 caiu de 25,63 para 22,07 ms. Em um caso
 
 Passaram 408 verificações da suíte de matching em Julia 1.12.5 e 408 em Julia 1.10.10 com checagem de limites. Os processos rodaram um por vez, com teto de 1 GiB, swap desativado e pico registrado de 689,9 MiB, sem eventos de OOM. O caso com 512 grupos retomou os pares de medição após uma interrupção, com o mesmo hash de saída. [Amostras, receitas e verificações](2026-12-01-wasserstein-sparse-speed-results.jsonl)
 
+## 1 de dezembro — Ordem de processamento de grupos no Wasserstein
+
+O commit `77d5af8` mantém juntas as linhas cujos intervalos de colunas se sobrepõem. Grupos com intervalos disjuntos usam colunas independentes, por isso o solver pode processá-los em sequência para melhorar a localidade dos acessos. A ordem relativa das linhas dentro de cada grupo preserva a regra de empate. A detecção usa a primeira e a última coluna de cada linha antes de distribuir as arestas por peso.
+
+| Entrada W₂ | Julia anterior | Julia atual | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: |
+| 128 grupos densos, 16.384 × 24.576 | 368,12 ms | 319,60 ms | 0,865–0,873 |
+| 128 grupos, um de maior persistência, 16.384 × 24.576 | 297,21 ms | 253,01 ms | 0,846–0,857 |
+| Diádicos misturados, 8.192 × 8.192 | 1.433,89 ms | 1.440,16 ms | 1,003–1,012 |
+
+A chamada de distância foi medida em seis blocos pareados de pelo menos 3,4 s por revisão, em um núcleo, com os diagramas residentes. Os pares de índices e as distâncias coincidiram nos três casos. O perfil anterior à mudança atribuiu 10.505 de 11.493 amostras do caso misturado à busca de caminhos de aumento. A linha que lê o peso e o potencial da coluna apareceu em 3.303 amostras. Os pilotos com um limite de potencial por grupo e um atalho para a melhor coluna livre tiveram resultados inferiores ao de apenas agrupar as linhas. No caso misturado, filtrar as arestas em blocos de 16 ou 32 por máscara também preservou os pares, com medianas isoladas de 1,604 e 1,480 s contra 1,287 s da varredura escalar. O Hera usa consultas de proximidade em árvore k-d no algoritmo de leilão. O custo observado no solver exato concentra-se nos acessos indiretos aos potenciais da coluna e nas comparações durante a varredura. [Kerber, Morozov e Nigmetov](https://arxiv.org/abs/1606.03357)
+
+Passaram 412 verificações em Julia 1.12.5 e 412 em Julia 1.10.10 com checagem de limites. Os processos rodaram um por vez, com teto de 1 GiB, swap desativado e pico registrado de 502,8 MiB, sem eventos de OOM. [Amostras, perfil e verificações](2026-12-01-wasserstein-component-order-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1337,6 +1351,7 @@ Passaram 408 verificações da suíte de matching em Julia 1.12.5 e 408 em Julia
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
 | TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
 | TDAPersistenceDiagrams.jl | `9507508` | Folhas vetorizadas e poda das faixas restantes no Wasserstein esparso |
+| TDAPersistenceDiagrams.jl | `77d5af8` | Ordem estável de grupos com colunas independentes no Wasserstein |
 | TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
 | TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
 | TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
