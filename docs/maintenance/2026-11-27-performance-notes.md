@@ -1257,6 +1257,22 @@ O commit `bb2e335` mantém os vértices ainda ativos em um prefixo compacto. A r
 
 O fastcluster foi medido novamente na nuvem de 12.288 pontos. As demais referências externas vêm da rodada anterior com as mesmas coordenadas e a mesma afinidade de CPU. Os pares Julia alternaram em seis blocos por revisão, com duração mínima de 3,400 s. Os hashes dos 26.624 intervalos, de seus símplices e dos limiares coincidiram com a referência anterior nas três nuvens. Passaram 319 verificações em Julia 1.12.5 e 319 em Julia 1.10.10, com checagem de limites. Os grupos rodaram isolados com pico de 407,6 MiB, teto de 1 GiB, swap desativado e zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-single-scan-h0-results.jsonl)
 
+## Borůvka com poda espacial para H₀ euclidiano
+
+O commit `e0ae9d5` usa Borůvka com um percurso de pares de nós do KD-tree no backend `:reduced_rips` para nuvens elegíveis com pelo menos 16.384 pontos de duas a quatro coordenadas. A busca descarta pares de caixas quando pertencem ao mesmo componente ou quando a distância mínima já supera as melhores arestas candidatas. O critério mantém pares com graus iguais para respeitar a ordem dos símplices. No raio automático, a mesma árvore limita a busca do vizinho mais distante. Um orçamento de trabalho devolve casos desfavoráveis ao Prim. O commit `a08c66a` elevou o orçamento mínimo perto do limiar de ativação, onde a primeira versão gastava tempo na busca antes de voltar ao Prim. Esse ajuste mantém o mesmo orçamento a partir de 32.768 pontos. [Algoritmo dual-tree de March, Ram e Gray](https://www.mlpack.org/papers/emst.pdf)
+
+| Entrada | Julia Prim | Julia espacial | mlpack 4.8.0 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Nuvem 4D, 16.384 pontos | 114,93 ms | 35,92 ms | — | 0,344–0,356 |
+| Nuvem 3D, 49.152 pontos | 976,91 ms | 53,46 ms | 96,49 ms (folha 4) | 0,077–0,088 |
+| Nuvem 4D, 49.152 pontos | 1030,13 ms | 116,61 ms | 251,10 ms (folha 4) | 0,124–0,129 |
+| Nuvem 4D, 49.152 pontos, raio automático | 1330,07 ms | 120,05 ms | — | 0,102–0,103 |
+| Nuvem 3D, 98.304 pontos | — | 133,34 ms | 202,00 ms (folha 4) | — |
+
+Os tempos incluem a construção da árvore e dos intervalos a partir das coordenadas residentes. O mlpack usa a ligação Python do seu Borůvka C++ e inclui ordenar os graus para produzir os intervalos H₀. Cada dimensão usou o melhor tamanho de folha entre 1, 4, 8, 16 e 32 no piloto de 49.152 pontos. Os tempos Julia usaram seis blocos por revisão, alternados quando havia dois braços. O menor bloco durou 3,402 s. Os intervalos de confiança usam bootstrap das razões pareadas dos tempos médios. A nuvem de 16.384 pontos foi medida novamente após o ajuste do orçamento. Na nuvem de 98.304 pontos, o Prim foi executado para conferir o resultado. [Implementação do mlpack 4.8.0](https://raw.githubusercontent.com/mlpack/mlpack/4.8.0/src/mlpack/methods/emst/emst_main.cpp)
+
+Os hashes dos 262.144 intervalos, dos símplices e dos limiares coincidiram com o Prim em todos os ensaios. Os extremos retornados pelo mlpack ficaram dentro da tolerância de 2 × 10⁻¹². Passaram 355 verificações em Julia 1.12.5 e 355 em Julia 1.10.10 com checagem de limites, incluindo empates em grade, cortes finitos e esgotamento do orçamento. As 36 verificações espaciais também passaram com NearestNeighbors 0.4.20. Os grupos rodaram separados, com teto de 1 GiB e swap desativado. O pico observado foi 423,0 MiB, com zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-spatial-h0-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
