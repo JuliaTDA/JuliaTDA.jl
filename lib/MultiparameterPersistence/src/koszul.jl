@@ -49,7 +49,7 @@ function _component_betti(F, scales, levels)
     active_scales, active_levels = findall(used_scales), findall(used_levels)
     # The row sweep is cheaper on short grids. A dynamic forest avoids
     # revisiting all events for each level on taller grids.
-    if length(active_levels) >= 192
+    if length(active_levels) >= 192 && n <= typemax(Int32) ÷ 2 && nl <= typemax(UInt32)
         return _dynamic_component_betti(vertices, edges, endpoints, ns, nl)
     end
     beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)

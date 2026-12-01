@@ -1,18 +1,18 @@
 # An edge-node link-cut forest maintains the bottleneck level of each path.
 struct _ComponentForest
-    left::Vector{Int}
-    right::Vector{Int}
-    parent::Vector{Int}
-    heaviest::Vector{Int}
-    weight::Vector{Int}
+    left::Vector{Int32}
+    right::Vector{Int32}
+    parent::Vector{Int32}
+    maximum::Vector{UInt64}
+    keys::Vector{UInt64}
     reversed::Vector{Bool}
     stack::Vector{Int}
 end
 
 function _ComponentForest(n)
     nodes = 2n
-    return _ComponentForest(zeros(Int, nodes), zeros(Int, nodes), zeros(Int, nodes),
-        collect(1:nodes), zeros(Int, nodes), fill(false, nodes), Vector{Int}(undef, nodes))
+    return _ComponentForest(zeros(Int32, nodes), zeros(Int32, nodes), zeros(Int32, nodes),
+        zeros(UInt64, nodes + 1), zeros(UInt64, nodes), fill(false, nodes), Vector{Int}(undef, nodes))
 end
 
 @inline function _forest_top(f, node, parent)
@@ -21,17 +21,9 @@ end
 
 @inline function _forest_pull!(f, node)
     @inbounds begin
-        best = node
-        a, b = f.left[node], f.right[node]
-        if a != 0
-            candidate = f.heaviest[a]
-            f.weight[candidate] > f.weight[best] && (best = candidate)
-        end
-        if b != 0
-            candidate = f.heaviest[b]
-            f.weight[candidate] > f.weight[best] && (best = candidate)
-        end
-        f.heaviest[node] = best
+        a, b = Int(f.left[node]), Int(f.right[node])
+        # The extra first entry is the maximum for a missing child.
+        f.maximum[node + 1] = max(f.keys[node], f.maximum[a + 1], f.maximum[b + 1])
     end
     return nothing
 end
@@ -55,7 +47,7 @@ end
 
 @inline function _forest_rotate!(f, node, parent)
     @inbounds begin
-        grandparent = f.parent[parent]
+        grandparent = Int(f.parent[parent])
         if !_forest_top(f, parent, grandparent)
             if f.left[grandparent] == parent
                 f.left[grandparent] = node
@@ -64,38 +56,43 @@ end
             end
         end
         if f.left[parent] == node
-            subtree = f.right[node]
+            subtree = Int(f.right[node])
             f.left[parent] = subtree
             f.right[node] = parent
         else
-            subtree = f.left[node]
+            subtree = Int(f.left[node])
             f.right[parent] = subtree
             f.left[node] = parent
         end
         subtree != 0 && (f.parent[subtree] = parent)
         f.parent[parent] = node
         f.parent[node] = grandparent
+        # Refresh the node moved down. The splayed node is refreshed once
+        # it reaches the auxiliary root.
         _forest_pull!(f, parent)
-        _forest_pull!(f, node)
     end
     return nothing
 end
 
 function _forest_splay!(f, node)
     @inbounds begin
+        if _forest_top(f, node, f.parent[node])
+            _forest_push!(f, node)
+            return nothing
+        end
         top, depth = node, 1
         f.stack[1] = top
         while !_forest_top(f, top, f.parent[top])
-            top = f.parent[top]
+            top = Int(f.parent[top])
             depth += 1
             f.stack[depth] = top
         end
         for i in depth:-1:1
             _forest_push!(f, f.stack[i])
         end
-        parent = f.parent[node]
+        parent = Int(f.parent[node])
         while !_forest_top(f, node, parent)
-            grandparent = f.parent[parent]
+            grandparent = Int(f.parent[parent])
             if !_forest_top(f, parent, grandparent)
                 same_side = (f.left[parent] == node) == (f.left[grandparent] == parent)
                 if same_side
@@ -104,9 +101,10 @@ function _forest_splay!(f, node)
                     _forest_rotate!(f, node, parent)
                 end
             end
-            _forest_rotate!(f, node, f.parent[node])
-            parent = f.parent[node]
+            _forest_rotate!(f, node, Int(f.parent[node]))
+            parent = Int(f.parent[node])
         end
+        _forest_pull!(f, node)
     end
     return nothing
 end
@@ -119,7 +117,7 @@ function _forest_access!(f, node)
             _forest_splay!(f, root)
             f.right[root] = child
             _forest_pull!(f, root)
-            child, root = root, f.parent[root]
+            child, root = root, Int(f.parent[root])
         end
         _forest_splay!(f, node)
     end
@@ -137,7 +135,7 @@ end
 function _forest_remove_edge!(f, node)
     _forest_splay!(f, node)
     @inbounds begin
-        a, b = f.left[node], f.right[node]
+        a, b = Int(f.left[node]), Int(f.right[node])
         @boundscheck @assert a != 0 && b != 0 && f.parent[node] == 0
         f.parent[a] = f.parent[b] = 0
         f.left[node] = f.right[node] = 0
@@ -149,8 +147,10 @@ function _forest_link_edge!(f, edge, u, v, weight)
     _forest_make_root!(f, u)
     _forest_make_root!(f, v)
     @inbounds begin
-        f.weight[edge] = weight
-        f.heaviest[edge] = edge
+        # Compare by level and recover the edge ID without an indirect read.
+        key = (UInt64(weight) << 32) | UInt64(edge)
+        f.keys[edge] = key
+        f.maximum[edge + 1] = key
         f.reversed[edge] = false
         f.parent[u] = f.parent[v] = edge
     end
@@ -228,8 +228,9 @@ function _dynamic_component_betti(vertices, edges, endpoints, nx, ny)
         else
             _forest_make_root!(forest, u)
             _forest_access!(forest, v)
-            edge = forest.heaviest[v]
-            bottleneck = forest.weight[edge]
+            key = forest.maximum[v + 1]
+            edge = Int(key & 0xffffffff)
+            bottleneck = Int(key >>> 32)
             bottleneck <= y && continue
             # Replacing the heaviest edge lowers the first level connecting
             # these endpoints. The old connection yields a syzygy.
