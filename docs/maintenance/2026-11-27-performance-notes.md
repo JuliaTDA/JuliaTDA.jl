@@ -1603,10 +1603,26 @@ No recorte inteiro do Bonsai, a janela no eixo da morte reteve 390.921 pares, e 
 
 Passaram 574 verificações em cada uma das versões Julia 1.12.5 e 1.10.10, incluindo 400 comparações diferenciais e checagem de limites. Os escopos rodaram um por vez sob teto de 1 GiB, com swap desativado e zero OOM. O maior pico foi de 324,9 MiB. [Amostras, receitas e verificações](2026-12-01-scale-space-windows-results.jsonl)
 
+## 1 de dezembro — Contagem exata de coincidências no kernel de espaço de escala
+
+O commit `1258235` usa a grade inteira quando uma diferença de uma unidade já zera a gaussiana em Float64. Cada barra fora da diagonal tem persistência de pelo menos uma unidade. Para extremos coincidentes, a gaussiana vale um e a contribuição refletida já arredonda para zero. Uma tabela de contagens por par de extremos substitui a busca por janelas e a avaliação das exponenciais. A conversão final mantém o mesmo limite de saturação da soma sequencial de unidades em Float64.
+
+| Entrada, σ = 0,000125 | Barras | Julia com janelas | Julia atual | GUDHI 3.13.0 | SciPy 1.17.1 | Alocação Julia por chamada | IC 95% atual/janelas |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| H₁ do Bonsai, recortes | 4.096 × 6.144 | 4,38 ms | 246,40 µs | 1,431 s | 4,06 ms | 828,06 kB → 382,98 kB | 0,0557–0,0566 |
+| H₁ do Bonsai completo, dividido em duas metades | 12.558 × 12.559 | 22,96 ms | 567,54 µs | — | 34,71 ms | 2,20 MB → 740,10 kB | 0,0239–0,0251 |
+| Grade sintética inteira | 131.072 × 196.608 | 655,12 ms | 18,53 ms | — | 103,00 ms | 26,73 MB → 16,60 MB | 0,0261–0,0308 |
+| Controle esparso fracionário | 8.192 × 12.288 | 8,05 ms | 8,05 ms | — | — | 1,66 MB → 1,66 MB | 0,9994–1,0017 |
+
+As duas revisões Julia coincidiram bit a bit. Cada mediana usa seis blocos de pelo menos 3,6 s, em um núcleo. A comparação Julia alterna a ordem com a revisão de janelas `776b974`. Para o recorte menor do Bonsai, as referências externas são as da rodada anterior. Os dois arquivos de entrada e o resultado têm os mesmos hashes. Nos dois diagramas inteiros maiores, o SciPy construiu as árvores KD dentro da medição. [Busca esparsa do SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.cKDTree.sparse_distance_matrix.html)
+
+A suíte de kernels e as comparações diferenciais somaram 584 verificações em cada versão Julia 1.12.5 e 1.10.10, com checagem de limites. Cada escopo teve teto de 1 GiB, swap desativado e zero OOM. O maior pico foi 398,7 MiB. [Amostras, receitas e verificações](2026-12-01-scale-space-grid-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDAPersistenceDiagrams.jl | `1258235` | Contagem exata no kernel de espaço de escala em grade inteira |
 | TDAPersistenceDiagrams.jl | `776b974` | Poda exata de contribuições no kernel de espaço de escala |
 | TDAPersistenceDiagrams.jl | `8e41b8b` | Busca exata dos maiores pares para vetores topológicos |
 | TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
