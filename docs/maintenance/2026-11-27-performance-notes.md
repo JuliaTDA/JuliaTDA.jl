@@ -1716,10 +1716,30 @@ No diagnóstico com 16.384 pontos, a construção do grafo levou em média 84,8 
 
 Passaram 779 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 472 no Julia 1.10.10, incluindo a suíte geodésica. As duas versões conferiram 96 recortes distintos da matriz anterior. Os escopos rodaram em série com teto de 1 GiB e swap desativado. O maior pico foi de 407,0 MiB e nenhum escopo foi encerrado por falta de memória. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-sources-results.jsonl)
 
+## 1 de dezembro — Árvore k-d exata na montagem do grafo geodésico
+
+O commit `deeedc3` ativa uma árvore k-d balanceada em nuvens Float32 e Float64 de 2 a 4 dimensões com pelo menos 4.096 pontos e até 32 candidatos por consulta, incluindo a própria origem. Cada nó divide pelo eixo de maior amplitude e cada folha contém até 16 pontos. A árvore mantém a ordem original para desempatar vizinhos. Ela usa a diferença num único eixo como limite inferior, em aritmética compatível com o arredondamento da métrica.
+
+A construção seleciona a mediana com `partialsort!` e particiona explicitamente os índices que ficaram dos dois lados. No protótipo, selecionar apenas a mediana deixou intervalos sobrepostos e enfraqueceu a poda. Com a partição corrigida, a busca de todos os vizinhos no quadrado de 16.384 pontos caiu de 58,4 para 7,2 ms no diagnóstico. [Seleção parcial em Julia](https://docs.julialang.org/en/v1/base/sort/#Base.Sort.partialsort!)
+
+| Nuvem | Pontos | Origens | Julia `0c70783` | Julia atual | SciPy 1.17.1 | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quadrado uniforme (euclidiana) | 16.384 | 16 | 130,53 ms | 73,28 ms | 54,91 ms | 17,08 MB → 17,87 MB | 0,5542–0,5838 |
+| Quadrado uniforme (euclidiana) | 32.768 | 16 | 320,27 ms | 157,29 ms | 117,69 ms | 33,16 MB → 34,78 MB | 0,4906–0,4958 |
+| Hipercubo 4D (Manhattan) | 8.193 | 16 | 193,12 ms | 43,95 ms | 47,49 ms | 8,66 MB → 9,20 MB | 0,2235–0,2302 |
+| Grupos separados (euclidiana) | 4.096 | 1 | 5,56 ms | 3,44 ms | 4,47 ms | 2,16 MB → 2,35 MB | 0,6055–0,6227 |
+
+Cada mediana usou seis blocos de pelo menos 3,6 s em um núcleo. A medição inclui a construção do grafo e o cálculo das mesmas linhas nas três implementações. As revisões Julia produziram matrizes idênticas bit a bit. As matrizes também coincidiram exatamente com o SciPy. [Árvore k-d no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.cKDTree.html) · [Dijkstra no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.sparse.csgraph.dijkstra.html)
+
+No diagnóstico complementar com 16.384 pontos, liberar a saída entre chamadas deixou a coleta de lixo com cerca de 51% do tempo observado no Julia sob o teto do ensaio. Usar diretamente a árvore ou passar pela função pública resultou em tempos semelhantes. Reduzir as alocações da montagem do grafo é o próximo alvo para os quadrados uniformes.
+
+Passaram 949 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 642 no Julia 1.10.10, incluindo a suíte geodésica. As duas versões passaram pelas mesmas 168 verificações da árvore e dos caminhos, com empates, coordenadas subnormais e tamanhos irregulares. Os escopos rodaram em série com teto de 1 GiB e swap desativado. O maior pico foi de 410,9 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-kdtree-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `deeedc3` | Árvore k-d exata na construção dos grafos geodésicos |
 | MetricSpaces.jl | `0c70783` | Distâncias geodésicas limitadas às origens pedidas |
 | MetricSpaces.jl | `f9a4df7` | Poda exata de vizinhos Manhattan na construção do grafo geodésico |
 | MetricSpaces.jl | `d3c6f5c` | Transposição da saída geodésica restrita a componentes conexos |
