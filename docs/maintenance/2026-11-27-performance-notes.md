@@ -1273,6 +1273,24 @@ Os tempos incluem a construção da árvore e dos intervalos a partir das coorde
 
 Os hashes dos 262.144 intervalos, dos símplices e dos limiares coincidiram com o Prim em todos os ensaios. Os extremos retornados pelo mlpack ficaram dentro da tolerância de 2 × 10⁻¹². Passaram 355 verificações em Julia 1.12.5 e 355 em Julia 1.10.10 com checagem de limites, incluindo empates em grade, cortes finitos e esgotamento do orçamento. As 36 verificações espaciais também passaram com NearestNeighbors 0.4.20. Os grupos rodaram separados, com teto de 1 GiB e swap desativado. O pico observado foi 423,0 MiB, com zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-spatial-h0-results.jsonl)
 
+## Poda ao quadrado e limiares finitos em H₀
+
+O commit `e0eb0aa` usa limites de distância ao quadrado durante a poda e calcula a raiz quando uma aresta ainda pode melhorar um componente. A conversão do limite arredonda para fora para preservar empates de graus. Em 4D e 5D, cada ponto também pode dispensar uma folha inteira do KD-tree. O backend `:reduced_rips` passou a tentar a busca espacial com limiar finito em 2D e 3D e com nuvens 5D a partir de 32.768 pontos. O Prim continua cobrindo a busca densa em dimensões maiores. [Consulta ponto–nó no mlpack](https://raw.githubusercontent.com/mlpack/mlpack/4.8.0/src/mlpack/methods/emst/dtb_rules_impl.hpp)
+
+| Entrada | Julia anterior | Julia atual | mlpack 4.8.0 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Nuvem 3D, 49.152 pontos, limiar 0,05 | 229,17 ms | 48,94 ms | 96,66 ms (folha 4) | 0,275–0,277 |
+| Grade 2D embaralhada, 49.152 pontos, limiar 1 | 128,07 ms | 43,68 ms | — | 0,358–0,362 |
+| Elipsoide 4D, 49.152 pontos | 116,88 ms | 94,03 ms | — | 0,804–0,830 |
+| Gaussiana 4D, 49.152 pontos | 1184,24 ms | 171,79 ms | 481,48 ms (folha 1) | 0,154–0,155 |
+| Elipsoide 5D, 49.152 pontos | 1142,13 ms | 239,44 ms | 647,60 ms (folha 1) | 0,221–0,223 |
+| Gaussiana 5D, 49.152 pontos | 1111,84 ms | 385,48 ms | 979,76 ms (folha 1) | 0,355–0,359 |
+| Gaussiana 5D, 32.768 pontos | 490,90 ms | 239,15 ms | — | 0,514–0,518 |
+
+O braço anterior usa a busca por raio em 2D e 3D com limiar finito, Borůvka com retorno ao Prim em 4D e Prim em 5D. O mlpack calcula a árvore geradora mínima e aplica o mesmo limiar para formar os intervalos. Para cada nuvem, usamos o melhor tamanho de folha de um piloto entre 1, 4, 8 e 16. Os braços Julia alternaram em seis blocos. O bloco mais curto durou 3,402 s. O intervalo de confiança usa bootstrap das razões pareadas dos tempos médios dos blocos.
+
+Os hashes dos 327.680 intervalos, seus símplices e seus limiares coincidiram entre as revisões Julia. As contagens de componentes do mlpack coincidiram e os extremos ficaram dentro de 2 × 10⁻¹². Passaram 380 verificações em Julia 1.12.5 e 380 em Julia 1.10.10 com checagem de limites. Os testes incluem distâncias ao quadrado distintas que arredondam para o mesmo grau. As 61 verificações espaciais também passaram com NearestNeighbors 0.4.20. Nos pilotos, as arestas iniciais tomadas da ordem do KD-tree tiveram resultados mistos e a nuvem 6D exigiu um orçamento maior. Os grupos rodaram um por vez, com teto de 1 GiB e swap desativado. O pico foi de 449,3 MiB, com zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-rips-squared-pruning-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
