@@ -1769,10 +1769,27 @@ Cada mediana veio de seis blocos de pelo menos 3,6 s em um núcleo. A medição 
 
 Passaram 1.175 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 868 no Julia 1.10.10, incluindo a suíte geodésica. A validação incluiu origens repetidas, pesos zero, componentes separados e tamanhos irregulares. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 364,6 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-spatial-order-results.jsonl)
 
+## 1 de dezembro — Montagem direta das cadeias de ciclos livres
+
+O commit `988ef79` usa montagem direta quando o complexo acaba no grau pedido e o cálculo passa pela varredura de ciclos livres. Uma chave inteira identifica a posição da grade de cada cadeia ativa. Os totais dão as posições finais para gravar os IDs e os pares de graus em ordem estável. Grades com níveis inteiros consecutivos usam o teto do grau e conservam o mesmo resultado da busca binária, inclusive no zero sinalizado. Uma dimensão sem cofaces devolve o suporte vazio antes de construir a tabela de faces.
+
+| Bifiltração | Grau | Símplices | Julia `4fe0c8f` | Julia atual | multipers 2.6.1 + mpfree | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20.000 ciclos disjuntos | H1 | 320.000 | 126,97 ms | 100,61 ms | 220,59 ms | 33,19 MB → 20,53 MB | 0,7877–0,8369 |
+| 2.048 cascas tetraédricas disjuntas | H2 | 28.672 | 3,76 ms | 3,38 ms | 11,57 ms | 8,32 MB → 7,23 MB | 0,8790–0,9302 |
+| Anel elíptico de 704 pontos | H1 | 183.125 | 166,19 ms | 166,07 ms | 223,07 ms | 79,81 MB → 79,81 MB | 0,9961–1,0022 |
+
+Cada mediana usou seis blocos de pelo menos 3,6 s, em um núcleo. As entradas estavam montadas antes da medição e cada implementação devolveu as três tabelas em F₂. O mpfree calculou a resolução mínima completa e o adaptador contou seus geradores por posição da grade. Os hashes das tabelas inteiras coincidiram entre as três implementações nas três entradas. [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html) · [Apresentações mínimas e números de Betti bigraduados](https://doi.org/10.1137/20M1388425)
+
+No piloto de 320.000 símplices, a montagem das cadeias passou de 28,0 para 15,3 MB por chamada. Ao estender o mesmo arranjo a complexos com cofaces, o anel elíptico passou de 168 para 208 ms. Um diagnóstico separado localizou o aumento na coleta de lixo. A implementação usa os novos buckets nos ciclos livres, onde a medição confirmou o ganho.
+
+Passaram 860 verificações em Julia 1.12.5 e 860 em Julia 1.10.10, incluindo 680 verificações contra a revisão anterior e a função de Hilbert em cada versão. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 334,4 MiB, sem OOM. [Amostras, códigos e verificações](2026-12-01-bigraded-free-cycle-buckets-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MultiparameterPersistence (JuliaTDA.jl) | `988ef79` | Montagem direta das cadeias na varredura de ciclos livres |
 | MetricSpaces.jl | `dcb7030` | Ordem espacial nas consultas e nos caminhos para origens selecionadas |
 | MetricSpaces.jl | `982db6e` | Montagem direta da adjacência ponderada em buscas indexadas |
 | MetricSpaces.jl | `deeedc3` | Árvore k-d exata na construção dos grafos geodésicos |
