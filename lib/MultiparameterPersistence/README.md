@@ -56,6 +56,8 @@ features in that dimension can die.
 
 `free_presentation_matching` finds the exact distance and an optimal matching for any two finite free bigraded modules. On general presentations, `presentation_distance_lower_bound` supplies a lower bound that can certify optimality when a chain attains it. [Free module example](docs/src/api.md#find-an-optimal-matching-of-free-modules)
 
+`presentation_distance_to_zero` computes the exact distance to the zero module and can return an optimal chain for the verifier. [Distance-to-zero example](docs/src/api.md#find-the-exact-distance-to-zero)
+
 ## Read the documentation
 
 - [Start here](docs/src/index.md): two parameters, package scope, and installation.

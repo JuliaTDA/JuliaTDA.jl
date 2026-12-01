@@ -48,12 +48,34 @@ result = free_presentation_matching(source, target)
 
 Each coordinate has the same list of births at these endpoints. The joint matching still pays two units. Its cost is optimal even among paths through modules with relations. The solver uses a dense cubic-time assignment with exact rational arithmetic.
 
-For arbitrary presentations, `presentation_distance_lower_bound` compares the first- and second-coordinate image filtrations in each module’s terminal vector space. Their intersection dimensions determine a multiset of grades. Matching those multisets bounds the distance from below. A chain whose verified cost equals that bound therefore certifies the exact distance. Modules with zero terminal rank can have the same empty multiset throughout, so this bound can miss transient features entirely.
+For arbitrary presentations, `presentation_distance_lower_bound` compares the first- and second-coordinate image filtrations in each module’s terminal vector space. Their intersection dimensions determine a multiset of grades. Matching those multisets bounds the distance from below. A chain whose verified cost equals that bound therefore certifies the exact distance. For two modules of terminal rank zero, the bound is the absolute difference of their exact distances to zero.
 
 ```@example free_matching
 P = BigradedPresentation([(0, 0), (1, 0)], [(1, 0)], reshape([1, 1], 2, 1))
 Q = BigradedPresentation([(1//3, 0)], [], zeros(Int, 1, 0))
 @assert presentation_distance_lower_bound(P, Q) == 1//3
+```
+
+## Find the exact distance to zero
+
+`presentation_distance_to_zero` computes the exact 1-presentation distance from a
+finite bigraded F₂ module to zero. It finds a minimum-weight basis of the relation
+columns using the sum of the two coordinates as the grade weight. The distance is
+the basis weight minus the sum of the generator weights. If the relations fail to
+span the generators, the distance is positive infinity.
+
+For this example the least-weight basis consists of the first two columns. The
+optimal chain uses a relation substitution at its first junction and moves a
+relation on both axes.
+
+```@example distance_to_zero
+using MultiparameterPersistence
+P = BigradedPresentation([(0, -1//3), (1, 0)], [(1, 0), (1, 1//5), (4, 4)],
+    [1 0 1; 1 1 0])
+@assert presentation_distance_to_zero(P) == 23//15
+result = presentation_distance_to_zero(P; certificate=true)
+@assert verify_presentation_chain(P, result.target, result.moves;
+    budget=result.distance, junctions=result.junctions)
 ```
 
 ```@index

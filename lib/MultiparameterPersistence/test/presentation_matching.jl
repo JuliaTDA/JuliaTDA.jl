@@ -45,7 +45,7 @@ end
     @test presentation_distance_lower_bound(fork, origin) == 0
     @test presentation_distance_lower_bound(fork, shifted) == 8//5
     transient = BigradedPresentation([(0, 0)], [(5, 5)], trues(1, 1))
-    @test presentation_distance_lower_bound(transient, zero_module) == 0
+    @test presentation_distance_lower_bound(transient, zero_module) == 10
     @test isinf(presentation_distance_lower_bound(transient, origin))
     @test isinf(presentation_distance_lower_bound(origin, zero_module))
     edited = BigradedPresentation([(0, 0)], [(0, 0)], trues(1, 1))

@@ -116,15 +116,22 @@ end
 """
     presentation_distance_lower_bound(source, target)
 
-Return a lower bound on the 1-presentation distance between arbitrary finite
-[`BigradedPresentation`](@ref)s, using the two axis filtrations of the terminal
-vector space of each module. Mixed jumps of their intersection dimensions give
-one point per terminal dimension. The result is the exact rational Manhattan
-assignment cost of the two point multisets (positive infinity at unequal
-terminal rank). It is exact whenever both presented modules are free, including
-when supplied with redundant generators and relations. With torsion the bound
-can vanish on distinct modules.
+Return an exact rational lower bound on the 1-presentation distance between
+arbitrary finite [`BigradedPresentation`](@ref)s. The two axis filtrations of
+each terminal vector space give one point per terminal dimension via their
+mixed intersection jumps. Their minimum Manhattan assignment cost bounds the
+distance and is exact when both modules are free, including presentations with
+redundant generators and relations. Unequal terminal ranks give positive
+infinity.
+
+When both distances to zero are finite, their absolute difference gives an
+additional lower bound by the reverse triangle inequality.
 """
 function presentation_distance_lower_bound(source::BigradedPresentation, target::BigradedPresentation)
-    return _grade_assignment(_terminal_flag_grades(source), _terminal_flag_grades(target)).distance
+    source_flags = _terminal_flag_grades(source)
+    target_flags = _terminal_flag_grades(target)
+    if isempty(source_flags) && isempty(target_flags)
+        return abs(presentation_distance_to_zero(source) - presentation_distance_to_zero(target))
+    end
+    return _grade_assignment(source_flags, target_flags).distance
 end
