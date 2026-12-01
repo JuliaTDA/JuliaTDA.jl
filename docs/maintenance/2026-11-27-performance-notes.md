@@ -1817,10 +1817,25 @@ A varredura ainda percorre os eventos visíveis para cada nível ocupado. O algo
 
 Passaram 864 verificações em Julia 1.12.5 e 864 em Julia 1.10.10, incluindo 680 verificações contra a revisão anterior e a função de Hilbert em cada versão. Os ensaios rodaram em série com teto de 1 GiB, swap desativado e pico de 376,2 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h0-kernel-links-results.jsonl)
 
+## 1 de dezembro — Floresta dinâmica no Betti bigraduado de H₀
+
+O commit `fb467bd` usa uma floresta geradora mínima dinâmica a partir de 192 níveis com eventos. A contração une os vértices que já pertencem a uma componente no grau em que nascem. Depois, uma árvore link-cut mantém o maior grau de nível no caminho entre os extremos de cada aresta. Uma inserção que antecipa a conexão acrescenta uma relação no grau da aresta e, se já havia caminho, uma sizígia no nível do maior grau do caminho anterior. A atualização reaproveita o nó da aresta removida. Cada aresta entra na varredura uma vez. Os eventos são acumulados nas três tabelas densas devolvidas pela API. [Algoritmo de Luo, Morozov e Scoccola](https://arxiv.org/abs/2410.22242)
+
+| Nuvem | Símplices | Grade | Julia `86f0a30` | Julia atual | graph-mph0 | multipers 2.6.1 + mpfree | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32.768 vértices | 153.787 | 384 × 256 | 282,45 ms | 130,43 ms | 463,29 ms | 459,25 ms | 16,62 MB → 20,19 MB | 0,4440–0,4951 |
+| 16.384 vértices | 76.584 | 256 × 384 | 190,60 ms | 54,33 ms | 219,22 ms | 258,91 ms | 10,67 MB → 12,44 MB | 0,2724–0,3282 |
+| 8.192 vértices | 38.175 | 28 × 24 | 9,43 ms | 9,27 ms | 68,49 ms | 76,77 ms | 2,99 MB → 2,99 MB | 0,9581–1,0188 |
+
+As duas grades altas têm graus amostrados diretamente, com sementes diferentes. Cada mediana vem de seis blocos de pelo menos 3,6 s em um núcleo. As revisões Julia alternaram a ordem em cada bloco. O adaptador do graph-mph0 copia o grafo residente, chama a implementação C++ dos autores e acumula os graus na mesma grade. A função C++ também devolve a apresentação mínima e os nascimentos de H₁ do grafo. O adaptador do mpfree calcula a resolução livre mínima completa. As saídas das quatro implementações coincidiram em cada caso. [Código do graph-mph0 medido](https://github.com/YuanL12/graph-mph0/tree/032c75a7f78629b90bf9ed9f28355357479a7406) · [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+
+Na primeira rodada, a floresta perdeu para a varredura em grades curtas. A escolha por níveis ocupados limita a nova estratégia às cargas em que revisitar os mesmos eventos custa mais. No controle de grade curta, o intervalo da razão de tempos incluiu 1. Passaram 4.067 verificações em Julia 1.12.5 e 4.067 em Julia 1.10.10, incluindo 3.200 verificações em 1.600 grafos aleatórios para a floresta em cada versão. Os ensaios rodaram em série com teto de 1 GiB, swap desativado e pico de 340,8 MiB. Incluindo a compilação do C++, o pico foi de 661,1 MiB. Nenhum dos escopos registrou OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h0-dynamic-forest-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MultiparameterPersistence (JuliaTDA.jl) | `fb467bd` | Floresta dinâmica para o Betti bigraduado de H₀ em grades altas |
 | MultiparameterPersistence (JuliaTDA.jl) | `7362902` | Núcleo de Koszul de H₀ pelas fusões entre componentes consecutivas |
 | MultiparameterPersistence (JuliaTDA.jl) | `5b61683` | Histórico de uniões e poda de posições vazias no Betti bigraduado de H₀ |
 | MultiparameterPersistence (JuliaTDA.jl) | `988ef79` | Montagem direta das cadeias na varredura de ciclos livres |
