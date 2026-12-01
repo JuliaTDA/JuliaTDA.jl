@@ -1669,10 +1669,27 @@ O SciPy foi 5,8× mais rápido nos grupos separados, onde apenas 1,16% das entra
 
 Passaram 375 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 68 no Julia 1.10.10, com a suíte geodésica. As duas versões passaram pelas mesmas 51 comparações bit a bit com a implementação anterior usando Graphs. Os escopos rodaram em série, com teto de 1 GiB e swap desativado. O maior pico foi de 894,4 MiB entre os escopos concluídos. Com 6.144 pontos, as matrizes também coincidiram bit a bit. O limite de memória encerrou o escopo antes do primeiro bloco cronometrado. A alocação na tabela soma as alocações Julia de uma chamada. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-results.jsonl)
 
+## 1 de dezembro — Transposição geodésica por componente
+
+O commit `d3c6f5c` usa os componentes conexos para restringir a transposição aos pares de vértices de cada grupo. A matriz densa começa preenchida com `Inf`. Dijkstra grava em colunas contíguas e a transposição devolve cada caminho na linha da origem, preservando a ordem de soma em ponto flutuante. Em grafos conectados, a transposição continua cobrindo a matriz inteira.
+
+| Nuvem | Pontos | k | Julia `137315a` | Julia atual | SciPy 1.17.1 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grupos separados | 4.096 | 5 | 154,99 ms | 119,56 ms | 27,04 ms | 0,7612–0,7747 |
+| Grupos separados | 5.120 | 5 | 201,91 ms | 141,54 ms | 38,11 ms | 0,6938–0,7048 |
+| Espiral 3D conectada | 2.048 | 8 | 253,83 ms | 255,70 ms | 323,65 ms | 0,9973–1,0114 |
+
+Cada implementação rodou seis blocos de pelo menos 3,6 s em um núcleo, da nuvem de pontos à matriz densa. As revisões Julia alternaram a ordem dos blocos e produziram matrizes idênticas bit a bit. O SciPy usou `cKDTree` e `csgraph.dijkstra`. O padrão de entradas finitas e de zeros coincidiu em todos os casos e a maior diferença relativa foi 5,23e−16.
+
+No diagnóstico de 4.096 pontos com o grafo pronto, a mediana dos caminhos caiu de 69,1 para 32,5 ms em cinco chamadas com coleta de lixo prévia. O preenchimento da matriz com `Inf` levou 26,6 ms sozinho. A comparação completa da tabela inclui alocação e coleta de lixo durante os blocos. Com 5.120 pontos, reservar e preencher a matriz densa de 200 MiB a cada chamada ainda pesa na comparação com o SciPy, que foi 3,7× mais rápido nesse caso.
+
+Passaram 392 verificações no Julia 1.12.5, com a suíte funcional sem Aqua, e 85 no Julia 1.10.10, com a suíte geodésica. Os escopos rodaram em série com teto de 1 GiB e swap desativado. Entre os escopos concluídos, o maior pico foi de 870,1 MiB. Com 6.144 pontos, a paridade da matriz também foi confirmada. O teto de memória encerrou a primeira tentativa de cronometragem e uma segunda execução interrompeu a amostragem ao detectar memória ainda residente. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-components-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `d3c6f5c` | Transposição da saída geodésica restrita a componentes conexos |
 | MetricSpaces.jl | `137315a` | Adjacência compacta, fila Dijkstra reutilizável e poda exata na busca geodésica |
 | PersistenceInference.jl | `17d2b09` | Permutações HSIC em painéis com a mesma redução densa |
 | TDAPersistenceDiagrams.jl | `d0bfc29` | Blocos e tabelas diádicas no kernel de espaço de escala denso |
