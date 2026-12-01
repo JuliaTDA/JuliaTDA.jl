@@ -86,6 +86,12 @@ end
     @test B.beta1.values == [0 2 0; 2 0 0; 0 0 0]
     @test B.beta2.values == [0 0 0; 0 1 0; 0 0 0]
 
+    # A vertex born at the horizontal step can link two older components.
+    keep = findall(!=((7, 21)), F.simplices)
+    bridge = Bifiltration(vcat(F.simplices[keep], [(41,), (7, 41), (21, 41)]),
+                          vcat(F.grades[keep], fill((1, 0), 3)))
+    @test map(grid -> grid.values, bigraded_betti(bridge; axes...)) == map(grid -> grid.values, B)
+
     fine = bigraded_betti(F; scales=[-2.0, -0.0, 0.25, 1.0, 1.5, 2.0, 5.0],
                          levels=[-2.0, 0.0, 0.2, 1.0, 1.9, 2.0, 5.0])
     for (refined, coarse) in zip(fine, B)

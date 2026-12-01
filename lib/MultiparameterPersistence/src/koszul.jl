@@ -9,14 +9,6 @@
     return true
 end
 
-@inline function _component_history_root(parents, joined, v, scale)
-    # Each vertex acquires a parent once per level, at the merge's scale.
-    @inbounds while joined[v] <= scale
-        v = parents[v]
-    end
-    return v
-end
-
 function _component_ranked_grades(grades, scales, levels, used_scales, used_levels)
     result = Vector{NTuple{2,Int}}(undef, length(grades))
     ns, nl = length(scales), length(levels)
@@ -54,19 +46,34 @@ function _component_betti(F, scales, levels)
     # An axis position with no events repeats the previous complex, so its
     # Koszul square has an identity direction and contributes zero.
     active_scales, active_levels = findall(used_scales), findall(used_levels)
-    parents, previous_parents = Vector{Int}(undef, n), Vector{Int}(undef, n)
-    joined, previous_joined = similar(parents), fill(typemax(Int), n)
-    sizes, fresh = similar(parents), similar(parents)
+    parents = Vector{Int}(undef, n)
+    sizes, fresh, oldest = similar(parents), similar(parents), similar(parents)
     dims, previous_dims = zeros(Int, length(active_scales)), zeros(Int, length(active_scales))
-    merges, previous_merges = similar(dims), zeros(Int, length(active_scales))
-    merged, merged_sizes, stamps = Vector{Int}(undef, 2n), Vector{Int}(undef, 2n), zeros(Int, 2n)
+    link_ends, previous_link_ends = similar(dims), zeros(Int, length(active_scales))
+    links = Vector{NTuple{2,Int}}(undef, min(n, length(endpoints)))
+    previous_links = similar(links)
+    merged, merged_sizes, stamps = similar(parents), similar(parents), zeros(Int, n)
 
-    previous_level = 0
     @inbounds for level in active_levels
-        fill!(joined, typemax(Int))
         vertex = edge = 1
-        components = merge_count = left_dim = left_scale = corner_dim = corner_merges = 0
+        components = left_dim = corner_dim = link_count = previous_link_end = 0
         for (i, scale) in enumerate(active_scales)
+            # These links form a basis of the corner-to-below kernel. Their
+            # images in the left components are incidence edges, so a failed
+            # union contributes one dimension to the common kernel.
+            syzygies = 0
+            last_link = previous_link_ends[i]
+            stamp = (level - 1) * ns + scale
+            for k in (previous_link_end + 1):last_link
+                u, v = previous_links[k]
+                a = _component_root!(parents, u)
+                b = _component_root!(parents, v)
+                _component_touch!(merged, merged_sizes, stamps, a, stamp)
+                _component_touch!(merged, merged_sizes, stamps, b, stamp)
+                syzygies += !_join_components!(merged, merged_sizes, a, b)
+            end
+            previous_link_end = last_link
+
             # Each newly born component must contain only vertices first active
             # at this exact grid position.
             born = 0
@@ -74,6 +81,7 @@ function _component_betti(F, scales, levels)
             while vertex <= n && vertices[vertex][1] <= scale
                 if vertices[vertex][2] <= level
                     parents[vertex] = vertex
+                    oldest[vertex] = vertex
                     sizes[vertex] = 1
                     is_new = vertices[vertex] == (scale, level)
                     fresh[vertex] = is_new ? scale : 0
@@ -85,55 +93,41 @@ function _component_betti(F, scales, levels)
             while edge <= length(endpoints) && edges[edge][1] <= scale
                 if edges[edge][2] <= level
                     u, v = endpoints[edge]
-                    a = _component_history_root(parents, joined, u, scale)
-                    b = _component_history_root(parents, joined, v, scale)
+                    a = _component_root!(parents, u)
+                    b = _component_root!(parents, v)
                     if a != b
                         if sizes[a] < sizes[b]
                             a, b = b, a
                         end
+                        # IDs follow scale order. Keep an older representative
+                        # even when this merge reaches it through a new vertex.
+                        u, v = oldest[a], oldest[b]
+                        if u <= corner_end && v <= corner_end
+                            link_count += 1
+                            links[link_count] = (u, v)
+                        end
+                        oldest[a] = min(u, v)
                         new_a, new_b = fresh[a] == scale, fresh[b] == scale
                         born -= new_a || new_b
                         fresh[a] = new_a && new_b ? scale : 0
                         parents[b] = a
-                        joined[b] = scale
                         sizes[a] += sizes[b]
                         components -= 1
-                        merge_count += 1
                     end
                 end
                 edge += 1
             end
 
-            # The corner map into the previous row is injective when no
-            # components merged with the horizontal step. Otherwise use
-            # each historical corner root as a bipartite incidence edge.
-            if corner_dim != 0 && previous_merges[i] != corner_merges
-                r2 = 0
-                stamp = (level - 1) * ns + scale
-                for v in 1:corner_end
-                    if vertices[v][2] <= previous_level && previous_joined[v] > left_scale
-                        a = _component_history_root(parents, joined, v, left_scale)
-                        b = n + _component_history_root(previous_parents, previous_joined, v, scale)
-                        _component_touch!(merged, merged_sizes, stamps, a, stamp)
-                        _component_touch!(merged, merged_sizes, stamps, b, stamp)
-                        r2 += _join_components!(merged, merged_sizes, a, b)
-                    end
-                end
-            else
-                r2 = corner_dim
-            end
+            r2 = corner_dim - syzygies
             beta0[scale, level] = born
             beta1[scale, level] = left_dim + previous_dims[i] - (components - born) - r2
-            beta2[scale, level] = corner_dim - r2
-            dims[i], merges[i] = components, merge_count
-            left_dim, left_scale = components, scale
-            corner_dim, corner_merges = previous_dims[i], previous_merges[i]
+            beta2[scale, level] = syzygies
+            dims[i], link_ends[i] = components, link_count
+            left_dim, corner_dim = components, previous_dims[i]
         end
-        parents, previous_parents = previous_parents, parents
-        joined, previous_joined = previous_joined, joined
         dims, previous_dims = previous_dims, dims
-        merges, previous_merges = previous_merges, merges
-        previous_level = level
+        links, previous_links = previous_links, links
+        link_ends, previous_link_ends = previous_link_ends, link_ends
     end
     return beta0, beta1, beta2
 end
