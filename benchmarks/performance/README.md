@@ -1,7 +1,9 @@
 # Persistence performance benchmarks
 
 See the [cross-framework audit](../../PERFORMANCE_ROADMAP.md#cross-framework-audit--26-november-2026)
-for the matched timings and remaining bottlenecks.
+for the matched timings and remaining bottlenecks. The [3D cubical comparison](cubical_gpu.md)
+reports matched H₀–H₂ intervals, host and device memory, and transfer timings
+for TDARipserer, CubicalRipser and TopoGPU.
 
 On Linux with cgroup v2 and a systemd user session, use the `bench` function
 below to launch fixture generation, package builds, and benchmark commands.
