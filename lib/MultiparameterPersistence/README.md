@@ -11,7 +11,7 @@ features. It is a dense reference implementation with explicit computation guard
 
 ## Install
 
-Use Julia ≥1.10. From an ecosystem workspace with a `JuliaTDA.jl` checkout:
+Use Julia ≥1.10. From an ecosystem workspace, install the subpackage by itself.
 
 ```julia
 using Pkg
@@ -19,16 +19,9 @@ Pkg.activate("multiparameter-example")
 Pkg.develop(path="JuliaTDA.jl/lib/MultiparameterPersistence")
 ```
 
-Without a checkout, the package can be installed from the repository subdirectory:
-
-```julia
-Pkg.add(url="https://github.com/JuliaTDA/JuliaTDA.jl",
-        subdir="lib/MultiparameterPersistence")
-```
-
-The standalone package needs only `Tables` and `LinearAlgebra`. The umbrella
-`JuliaTDA` package also reexports this API. Do not assume a registry installation
-for a package currently bundled in `lib`.
+The [installation guide](docs/src/index.md#install-and-choose-a-small-example)
+covers remote installation and the optional TDARipserer extension for slice
+barcodes. `using JuliaTDA` loads the extension automatically.
 
 ## Watch a loop appear and fill
 
@@ -55,6 +48,8 @@ features in that dimension can die.
 - [Start here](docs/src/index.md): two parameters, package scope, and installation.
 - [Function-Rips tutorial](docs/src/tutorial.md): filter a remote point, inspect
   scales and levels, and read the returned tables.
+- [Slice barcodes and Sublevel Flood](docs/src/examples/slices_flood.md)
+  covers affine lines and complexes with several minimal grades per simplex.
 - [Invariants](docs/src/invariants.md): Hilbert dimensions, Euler surfaces,
   generators/relations/syzygies, and a genuine β₂ example.
 - [Signed measures and MLJ](docs/src/measures.md): cumulative reconstruction,
@@ -77,12 +72,14 @@ arrays are not automatically stable ML features.
 
 ## Build the docs and run the tests
 
-From the ecosystem workspace:
+Run `Pkg.test("MultiparameterPersistence")` in the standalone environment for
+the core suite. From the ecosystem workspace, use the local checkouts to build
+the documentation and run the slice extension tests.
 
 ```sh
-julia --project=JuliaTDA.jl/lib/MultiparameterPersistence/docs -e 'using Pkg; Pkg.develop(path="JuliaTDA.jl/lib/MultiparameterPersistence"); Pkg.instantiate()'
+julia --project=JuliaTDA.jl/lib/MultiparameterPersistence/docs -e 'using Pkg; Pkg.develop([PackageSpec(path="TDAPersistenceDiagrams.jl"), PackageSpec(path="TDARipserer.jl"), PackageSpec(path="JuliaTDA.jl/lib/MultiparameterPersistence")]); Pkg.instantiate()'
 julia --project=JuliaTDA.jl/lib/MultiparameterPersistence/docs JuliaTDA.jl/lib/MultiparameterPersistence/docs/make.jl
-julia --project=JuliaTDA.jl/lib/MultiparameterPersistence -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
+julia --project=JuliaTDA.jl/lib/MultiparameterPersistence/docs JuliaTDA.jl/lib/MultiparameterPersistence/test/slices_flood.jl
 ```
 
 The build executes tutorial examples and creates `docs/build/index.html`; it does

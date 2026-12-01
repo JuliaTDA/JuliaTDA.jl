@@ -15,6 +15,7 @@ makedocs(;
         "Home" => "index.md",
         "A loop needs the right distance and level" => "examples/loop_window.md",
         "Function-Rips tutorial" => "tutorial.md",
+        "Slice barcodes and Sublevel Flood" => "examples/slices_flood.md",
         "Understanding the invariants" => "invariants.md",
         "Signed measures and MLJ" => "measures.md",
         "Limits and reproducibility" => "practical.md",

@@ -31,6 +31,9 @@ a complete classification of arbitrary multiparameter modules.
 | --- | --- | --- |
 | Build function-Rips from coordinates and values | [`bifiltration`](@ref) | [`Bifiltration`](@ref) |
 | Supply your own simplices and valid grades | [`Bifiltration`](@ref) | Downward-closed graded complex |
+| Supply several minimal grades per simplex | [`MulticriticalBifiltration`](@ref) | Downward-closed graded complex |
+| Build a discretized Sublevel Flood complex | [`sublevel_flood`](@ref) | [`MulticriticalBifiltration`](@ref) |
+| Compute homology along an affine line | [`slice_barcode`](@ref) | Persistence diagram |
 | Count homology classes at each grade | [`hilbert_function`](@ref) | [`GridInvariant`](@ref) |
 | Count simplices with alternating signs | [`euler_surface`](@ref) | Euler `GridInvariant` |
 | Count generators, relations, and their dependencies | [`bigraded_betti`](@ref) | `beta0`, `beta1`, `beta2` grids |
@@ -40,7 +43,7 @@ a complete classification of arbitrary multiparameter modules.
 
 ## Install and choose a small example
 
-Use Julia ≥1.10. From the workspace containing a `JuliaTDA.jl` checkout:
+Use Julia ≥1.10. Install the subpackage from a local checkout.
 
 ```julia
 using Pkg
@@ -48,17 +51,33 @@ Pkg.activate("multiparameter-example")
 Pkg.develop(path="JuliaTDA.jl/lib/MultiparameterPersistence")
 ```
 
-For a remote installation, use the repository subdirectory, as supported by
-[Julia's Pkg API](https://pkgdocs.julialang.org/v1/api/):
+You can also add the subpackage directly from GitHub.
 
 ```julia
+using Pkg
+Pkg.activate("multiparameter-example")
 Pkg.add(url="https://github.com/JuliaTDA/JuliaTDA.jl",
         subdir="lib/MultiparameterPersistence")
 ```
 
-You can load `MultiparameterPersistence` on its own, without the umbrella package
-or the PH forks. It uses `Tables` and `LinearAlgebra`. Load `MLJModelInterface`
-only if you want the optional transformer; the docs environment includes it.
+Both installations support Function-Rips, Sublevel Flood and grid invariants.
+Load `MLJModelInterface` to use the optional transformer.
+
+### Enable slice barcodes
+
+`using JuliaTDA` loads the slice-barcode extension automatically. In a
+standalone environment, add the two companion packages in one transaction.
+
+```julia
+Pkg.add([
+    PackageSpec(url="https://github.com/JuliaTDA/PersistenceDiagrams.jl"),
+    PackageSpec(url="https://github.com/JuliaTDA/Ripserer.jl"),
+])
+using MultiparameterPersistence, TDARipserer, TDAPersistenceDiagrams
+```
+
+With local checkouts, use `Pkg.develop` with the two local package paths in
+place of the URL specifications.
 
 ```@example first_square
 using MultiparameterPersistence

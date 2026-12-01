@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compute slice barcodes for positive affine directions.
+- Represent multiple minimal simplex grades and build discretized Sublevel Flood complexes.
 - Compute Euler surfaces with prefix sums and Hilbert surfaces with exact
   union-find or incremental F₂ boundary-rank sweeps.
 - Function-Rips bifiltrations and validated downward-closed complexes.

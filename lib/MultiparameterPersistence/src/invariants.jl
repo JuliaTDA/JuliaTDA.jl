@@ -168,6 +168,8 @@ Exact dimensions of H`dim` at each grid grade over F₂. The complex must includ
 dimension `dim+1` if deaths in that dimension are to be represented.
 For each function level, the computation sweeps the scale axis using union-find
 in H₀ and incrementally reduced F₂ boundary columns in higher degrees.
+For a multicritical bifiltration, ranks are computed separately at each grade
+with activation defined by the union of a simplex's grade upsets.
 
 Returns a [`GridInvariant`](@ref) whose entries are pointwise topological Betti
 counts, not free-resolution Betti numbers. Both axes must be finite, nonempty

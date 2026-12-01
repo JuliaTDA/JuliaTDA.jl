@@ -4,6 +4,9 @@ Notable changes to JuliaTDA are recorded here.
 
 ## Unreleased
 
+- Compute barcodes along positive-direction lines in one-critical and multicritical bifiltrations, including a CPU Sublevel Flood construction on fixed landmarks.
+- Support simplicial weights in `ect` and SiRUP removal queries in `Vineyard` through the local ecosystem packages.
+
 - Document the radius-graph and optional RedZeD and cubical persistence paths,
   compatible zigzag cycles, and persistence-guided Mapper.
 - Add reproducible cross-framework benchmarks, including complete barcode checks,

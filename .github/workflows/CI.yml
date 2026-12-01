@@ -35,11 +35,15 @@ jobs:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
       - uses: julia-actions/cache@v2
+      - name: Test standalone multiparameter package
+        env:
+          JULIA_LOAD_PATH: "@:@stdlib"
+        run: julia --startup-file=no -e 'using Pkg; Pkg.activate(; temp=true); Pkg.develop(path="lib/MultiparameterPersistence"); Pkg.test("MultiparameterPersistence")'
       - name: Resolve public ecosystem sources in this checkout
         run: julia --startup-file=no scripts/setup.jl
       - uses: julia-actions/julia-buildpkg@v1
-      - name: Test bundled multiparameter package
-        run: julia --project=. -e 'using Pkg; Pkg.test("MultiparameterPersistence")'
+      - name: Test slice barcode extension
+        run: julia --project=. lib/MultiparameterPersistence/test/slices_flood.jl
       - uses: julia-actions/julia-runtest@v1
       - name: Leakage-safe MLJ tuning example
         run: |

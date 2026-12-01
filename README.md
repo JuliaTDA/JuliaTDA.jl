@@ -45,11 +45,17 @@ for historical feature correspondence and explicit first-release limits.
 | [TDAPersistenceDiagrams.jl](https://github.com/JuliaTDA/PersistenceDiagrams.jl) | Diagrams & ML | `PersistenceDiagram`, `Bottleneck`, `Wasserstein`, `Landscape`, `PersistenceImage`, `BettiCurve`, entropy curves, MLJ integration |
 | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | Statistical inference | Confidence bands, multiplier bootstrap, maximum-persistence significance and HSIC independence tests |
 | [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Clustering | `tomato`, `proximity_graph` |
-| [MultiparameterPersistence](lib/MultiparameterPersistence) | Two-parameter reference algorithms | Function-Rips bifiltrations, F₂ Hilbert/Koszul Betti/Euler surfaces, signed measures and optional MLJ features |
+| [MultiparameterPersistence](lib/MultiparameterPersistence) | Two-parameter reference algorithms | Function-Rips and multicritical Sublevel Flood bifiltrations, line barcodes, F₂ grid invariants, signed measures and optional MLJ features |
 
 The [P2 examples](examples/p2/README.md) also cover ECC/ECT/SECT, optimal cycles
 and filling volumes, time-series embeddings, image filtrations and trainable
 MLP/Flux/Lux Mapper filters. Heavy integrations use optional package extensions.
+
+With the local source checkouts, `slice_barcode(F; origin, direction, dim)`
+restricts a bifiltration to an increasing line. A simplicial `ect` accepts
+weights keyed by vertex tuples. A warm `Vineyard` supports removing observations
+and their incident simplices with `remove_observations!`, followed by
+`vineyard_diagrams(state; reps=true)` for the surviving representatives.
 
 ### How they compose
 

@@ -246,3 +246,5 @@ end
         @test map(d -> d.values, other) == map(d -> d.values, B)
     end
 end
+
+include("multicritical_flood.jl")
