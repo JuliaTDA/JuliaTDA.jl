@@ -1098,10 +1098,26 @@ No ruído de 96³, a mediana do tempo de coleta de lixo passou de 0,670 para 0,5
 
 Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. As duas versões Julia também preservaram a ordem e as localizações. Passaram 584 verificações focadas em Julia 1.12.5 e 584 em Julia 1.10.10, com checagem de limites. Cada grupo válido rodou individualmente com teto de 1 GiB, swap desativado e zero eventos de OOM. O maior pico entre as medições foi de 727,4 MiB. A suíte no Julia 1.10 atingiu o teto de 1.024,0 MiB e completou as verificações. [Amostras, hashes, scripts e verificações](2026-12-01-cubical-volume-palette-results.jsonl)
 
+## Reuso dos vetores de faces e ranks em volumes de bytes
+
+O commit `dca4083` reaproveita os vetores de faces ordenadas e ranks esparsos na redução cúbica serial de H₁. O cache guarda até 32 MiB e empresta os vetores a uma redução por vez. As duas estruturas são preenchidas de novo a cada chamada e os diagramas guardam seus próprios metadados.
+
+| Entrada | Intervalos | Julia anterior | Julia com reuso | FlashCubical 0.1.0 | Alocações Julia por chamada | IC 95% reuso/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ruído de bytes normalizados, 96³ | 319.089 | 0,392 s | 0,381 s | 0,598 s | 133,88 → 119,94 MB | 0,930–0,949 |
+| Bonsai, graus inteiros em Float64, 128³ | 48.222 | 0,478 s | 0,475 s | 0,405 s | 149,91 → 116,75 MB | 0,979–0,990 |
+
+Os tempos cobrem H₀–H₂ sobre F₂ a partir dos volumes residentes em Float64, com um núcleo lógico. As versões Julia alternaram em seis blocos no mesmo processo. Cada bloco começou com o cache vazio, seguido de aquecimento e coleta fora da medição. O FlashCubical rodou aquecido em processo separado. O menor lote durou 3,032 s. O IC usa bootstrap pareado da mediana das razões dos tempos médios dos blocos. [Algoritmo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+O perfil de H₁ contou 456.851 colunas e 4.145.153 faces candidatas no Bonsai. Seguir as dependências ainda atingiu mais de 2.097.152 faces, acima do limite experimental. A ordenação e a preparação dos ranks alocavam 34,7 MB por chamada no perfil. Com `--heap-size-hint=650M`, a mediana da coleta de lixo no Bonsai passou de 0,215 para 0,212 s no ensaio pareado. Grupos isolados mediram picos de 551,0 MiB e 587,8 MiB, com medianas de 0,475 e 0,476 s, respectivamente. Os picos incluem o aquecimento e a verificação.
+
+Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. As versões Julia também preservaram a ordem e as localizações. Passaram 378 verificações focadas em Julia 1.12.5 e 378 em Julia 1.10.10, com checagem de limites e dois trabalhadores nos testes. Cada grupo rodou individualmente com teto de 1 GiB e swap desativado. O pico da rodada foi de 873,1 MiB, com zero eventos de OOM. [Amostras, perfil, scripts e verificações](2026-12-01-cubical-byte-row-reuse-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
 | TDARipserer.jl | `dd012ec` | Intervalos compactos em volumes de paleta |
 | TDARipserer.jl | `683259c` | Checagem vetorizada de testemunhas no colapso de Rips denso |
 | TDARipserer.jl | `68d0e9d`, `10d26c0`, `9a1fb8d`, `eeadb56`, `4e10448`, `a070b49`, `f2292e7`, `8c04d95`, `d3b142a`, `2157481`, `e83acc0` | Rips exato, cúbica, Alpha, memória cúbica 3D, inicialização, validação de distâncias e ranks compactos |
