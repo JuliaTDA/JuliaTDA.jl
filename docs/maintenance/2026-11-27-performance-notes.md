@@ -1635,10 +1635,28 @@ Cada mediana usa seis blocos de pelo menos 3,6 s, em um núcleo, com os diagrama
 
 Passaram 594 verificações em cada versão Julia 1.12.5 e 1.10.10, com checagem de limites. Os escopos rodaram um por vez com teto de 1 GiB, swap desativado e zero OOM. O maior pico foi de 310,0 MiB. [Amostras, pilotos e receitas](2026-12-01-scale-space-dense-results.jsonl)
 
+## 1 de dezembro — Painéis limitados para as permutações de HSIC
+
+O commit `17d2b09` calcula e soma os produtos das matrizes de Gram em painéis de até 32.768 elementos Float64, ou 256 KiB. Cada painel corresponde a uma subárvore da redução de Julia. A soma usa os mesmos pontos de divisão e a mesma ordem dentro de cada folha, mesmo quando um painel atravessa colunas. As cópias validadas são centralizadas no próprio armazenamento e a validação espectral permanece no teste completo.
+
+| Operação | Observações | Permutações | Julia anterior | Julia atual | R dHSIC 2.2 | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Teste completo | 257 | 63 | 5,73 ms | 4,53 ms | 19,91 ms | 7,21 MB → 2,73 MB | 0,7625–0,8060 |
+| Teste completo | 1.537 | 127 | 1,071 s | 628,41 ms | 2,745 s | 248,45 MB → 79,15 MB | 0,5667–0,5997 |
+| Teste completo | 3.073 | 127 | 5,792 s | 4,177 s | 11,339 s | 987,66 MB → 310,07 MB | 0,7102–0,7211 |
+| Gram já centralizada | 4.097 | 63 | 1,543 s | 980,84 ms | — | 136,36 MB → 4,43 MB | 0,6322–0,6408 |
+
+As medianas vieram de seis blocos de pelo menos 3,6 s, em um núcleo. As duas revisões Julia alternaram a ordem de execução e coincidiram bit a bit na estatística observada, na distribuição nula, no p-valor e no próximo valor do gerador. O controle com Gram já centralizada isola a estatística e as permutações da validação e da centralização.
+
+A comparação chamou o código original de `dhsic.test(K=…)` do R com as mesmas duas matrizes e as mesmas sequências de permutação. A estatística do R foi dividida pelo número de observações para equiparar as convenções. Os p-valores coincidiram e a maior diferença absoluta nas estatísticas foi 1,73e−18. A implementação do R recebe as matrizes Gram diretamente, sem a checagem de semidefinição positiva feita pelo teste completo de Julia. [Implementação do dHSIC 2.2](https://github.com/cran/dHSIC/blob/41c09b6a50d3271de86da016cc25fd05db0c7467/R/dhsic.test.R)
+
+Passaram 1.296 verificações em cada versão Julia 1.12.5 e 1.10.10, com checagem de limites e sem o grupo Aqua. Cada escopo teve teto de 1 GiB e swap desativado. Em processos separados com 3.073 observações, o pico passou de 662,3 para 628,7 MiB, incluindo a carga das matrizes e a primeira chamada. O maior pico entre todos os escopos foi de 909,7 MiB, com zero OOM. [Amostras, receitas e verificações](2026-12-01-hsic-panel-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| PersistenceInference.jl | `17d2b09` | Permutações HSIC em painéis com a mesma redução densa |
 | TDAPersistenceDiagrams.jl | `d0bfc29` | Blocos e tabelas diádicas no kernel de espaço de escala denso |
 | TDAPersistenceDiagrams.jl | `1258235` | Contagem exata no kernel de espaço de escala em grade inteira |
 | TDAPersistenceDiagrams.jl | `776b974` | Poda exata de contribuições no kernel de espaço de escala |
