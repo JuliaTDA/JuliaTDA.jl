@@ -636,6 +636,92 @@ function _sparse_betti(F, scales, levels, dim)
     return sweep(F, scales, levels, dim, 1)
 end
 
+struct _KoszulGraphCycles
+    components::Vector{Int}
+    sizes::Vector{Int}
+    parents::Vector{Int}
+    parent_edges::Vector{Int}
+    marks::Vector{Int}
+end
+
+_KoszulGraphCycles(n::Int) = _KoszulGraphCycles(ntuple(_ -> Vector{Int}(undef, n), 5)...)
+
+function _reset_koszul_cycles!(forest::_KoszulGraphCycles)
+    forest.components .= eachindex(forest.components)
+    fill!(forest.sizes, 1)
+    fill!(forest.parents, 0)
+    fill!(forest.marks, 0)
+    return nothing
+end
+
+function _koszul_cycle_meeting!(forest, u, v, index)
+    parents, marks = forest.parents, forest.marks
+    # Alternate both upward walks until they meet at the common ancestor.
+    @inbounds while true
+        if u != 0
+            marks[u] == -index && return u
+            marks[u] = index
+            u = parents[u]
+        end
+        if v != 0
+            marks[v] == index && return v
+            marks[v] = -index
+            v = parents[v]
+        end
+    end
+end
+
+function _append_koszul_sweep_cycle!(kernel, forest::_KoszulGraphCycles, edge, index, keep)
+    groups, sizes = forest.components, forest.sizes
+    parents, parent_edges = forest.parents, forest.parent_edges
+    u, v = edge
+    a, b = _component_root!(groups, u), _component_root!(groups, v)
+    @inbounds if a == b
+        if keep
+            meeting = _koszul_cycle_meeting!(forest, u, v, index)
+            support = BitSet((index,))
+            for tip in (u, v)
+                while tip != meeting
+                    push!(support, parent_edges[tip])
+                    tip = parents[tip]
+                end
+            end
+            push!(kernel, support)
+        end
+    else
+        if sizes[a] > sizes[b]
+            a, b = b, a
+            u, v = v, u
+        end
+        groups[a] = b
+        sizes[b] += sizes[a]
+        # Reverse only the smaller tree's path to its root, then attach it.
+        next_edge = index
+        while u != 0
+            parent = parents[u]
+            old_edge = parent == 0 ? 0 : parent_edges[u]
+            parents[u] = v
+            parent_edges[u] = next_edge
+            u, v, next_edge = parent, u, old_edge
+        end
+    end
+    return nothing
+end
+
+_koszul_sweep_cycles(edges::Vector{NTuple{2,Int}}, lower) = edges, _KoszulGraphCycles(lower)
+_koszul_sweep_cycles(down, lower) = _koszul_bitsets(down), (_KoszulBasis(nothing, lower), _KoszulBasis(nothing, lower))
+
+function _reset_koszul_cycles!(bases::Tuple{_KoszulBasis,_KoszulBasis})
+    fill!(bases[1], nothing)
+    fill!(bases[2], nothing)
+    return nothing
+end
+
+function _append_koszul_sweep_cycle!(kernel, bases::Tuple{_KoszulBasis,_KoszulBasis}, column, index, keep)
+    return _append_koszul_cycle!(kernel, bases..., column, index)
+end
+
+
 function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     lower, down, up, cell_grades, higher_grades =
         _koszul_grid_chains(F, scales, levels, dim, coordinate)
@@ -645,7 +731,11 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     if isempty(up)
         return _cycle_betti(down, cell_grades, length(lower), nx, ny)
     end
-    down, up = _koszul_bitsets(down), _koszul_bitsets(up)
+    down, cycles = _koszul_sweep_cycles(down, length(lower))
+    return _ranked_koszul_sweep(down, _koszul_bitsets(up), cell_grades, higher_grades, cycles, nx, ny)
+end
+
+function _ranked_koszul_sweep(down, up, cell_grades, higher_grades, cycles, nx, ny)
     width = length(down)
     # A slice without chain events repeats its predecessor. Along that
     # axis one Koszul map is the identity, so the omitted Betti entries are zero.
@@ -656,27 +746,17 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
     beta0, beta1, beta2 = zeros(Int, nx, ny), zeros(Int, nx, ny), zeros(Int, nx, ny)
     previous_counts = zeros(Int, ns)
     redundant = falses(length(up))
-    images = _KoszulBasis(nothing, length(lower))
-    preimages = _KoszulBasis(nothing, length(lower))
     kernel = BitSet[]
     added = _KoszulBasis(nothing, width)
     joined = _KoszulBasis(nothing, 2width)
     for level in active_levels
         boundaries = _KoszulBasis(nothing, width)
-        fill!(images, nothing)
-        fill!(preimages, nothing)
+        _reset_koszul_cycles!(cycles)
         empty!(kernel)
         c = h = 1
         active = 0
         for (i, scale) in enumerate(active_scales)
             last_active = active
-            while c <= width && cell_grades[c][1] <= scale
-                if cell_grades[c][2] <= level
-                    _append_koszul_cycle!(kernel, images, preimages, down[c], c)
-                    active += 1
-                end
-                c += 1
-            end
             while h <= length(up) && higher_grades[h][1] <= scale
                 if higher_grades[h][2] <= level
                     # Earlier columns still span a dependency at every later level.
@@ -686,6 +766,15 @@ function _sparse_betti_sweep(F, scales, levels, dim, coordinate)
                     active += 1
                 end
                 h += 1
+            end
+            # A boundary pivot makes this leading edge unnecessary
+            # in the quotient basis for the rest of the row.
+            while c <= width && cell_grades[c][1] <= scale
+                if cell_grades[c][2] <= level
+                    _append_koszul_sweep_cycle!(kernel, cycles, down[c], c, isnothing(boundaries[c]))
+                    active += 1
+                end
+                c += 1
             end
             left = i == 1 ? empty : current[i - 1]
             corner = i == 1 ? empty : previous[i - 1]

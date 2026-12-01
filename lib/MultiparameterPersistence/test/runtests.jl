@@ -142,6 +142,17 @@ end
     @test Tuple(grid.values for grid in tall) == Tuple(permutedims(grid.values) for grid in wide)
 end
 
+@testset "A coface is active when a fundamental cycle closes" begin
+    F = Bifiltration(
+        [(10,), (20,), (30,), (10, 20), (20, 30), (10, 30), (10, 20, 30)],
+        [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (1, 0), (1, 1)],
+    )
+    B = bigraded_betti(F; scales=0:1, levels=0:1, dim=1)
+    @test B.beta0.values == [0 0; 1 0]
+    @test B.beta1.values == [0 0; 0 1]
+    @test all(iszero, B.beta2.values)
+end
+
 @testset "Pending coface pivots use the current parity" begin
     MP = MultiparameterPersistence
     down = [BitSet() for _ in 1:6]
