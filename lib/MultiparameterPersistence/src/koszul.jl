@@ -307,6 +307,7 @@ function _cancel_koszul_cofaces(
 end
 
 function _koszul_supports(F, rows, columns, ::Val{N}) where {N}
+    isempty(columns) && return NTuple{N + 1,Int}[]
     lookup = Dict{NTuple{N,Int},Int}()
     sizehint!(lookup, length(rows))
     for (i, id) in enumerate(rows)
@@ -344,6 +345,7 @@ _koszul_bitsets(supports) = BitSet[BitSet(rows) for rows in supports]
 end
 
 function _koszul_encoded_supports(F, rows, columns, ::Val{N}, bits) where {N}
+    isempty(columns) && return NTuple{N + 1,Int}[]
     lookup = Dict{UInt64,Int}()
     sizehint!(lookup, length(rows))
     @inbounds for (i, id) in enumerate(rows)
@@ -432,6 +434,92 @@ function _koszul_grid_chains(F, scales, levels, dim, coordinate)
     return lower, down, up, cell_grades, higher_grades
 end
 
+_koszul_arity(simplex::Tuple) = length(simplex)
+_koszul_arity(arity::Integer) = arity
+
+function _koszul_rank_axis(axis)
+    lo, hi = first(axis), last(axis)
+    # Consecutive integer levels allow an exact rank without a binary search.
+    integer_limit = min(0x1p52, Float64(typemax(Int) >>> 1))
+    if isinteger(lo) && max(abs(lo), abs(hi)) <= integer_limit &&
+            all(i -> axis[i] == lo + (i - 1), eachindex(axis))
+        start = Int(lo)
+        return start:(start + length(axis) - 1)
+    end
+    return axis
+end
+
+@inline function _koszul_rank_grade(axis::UnitRange{Int}, grade)
+    grade <= first(axis) && return 1
+    return ceil(Int, grade) - first(axis) + 1
+end
+@inline _koszul_rank_grade(axis, grade) = searchsortedfirst(axis, grade; lt=(<))
+
+function _koszul_ordered_free_cells(F, indices, scales, levels, coordinate)
+    isempty(indices) && return Int[], NTuple{2,Int}[], 0
+    nx, ny = length(scales), length(levels)
+    other = 3 - coordinate
+    positions = zeros(Int, nx)
+    slots = Vector{Int}(undef, length(indices))
+    count = largest = 0
+    @inbounds for (j, i) in enumerate(indices)
+        grade = F.grades[i]
+        a, b = grade[coordinate], grade[other]
+        if a > last(scales) || b > last(levels)
+            slots[j] = 0
+            continue
+        end
+        x = _koszul_rank_grade(scales, a)
+        y = _koszul_rank_grade(levels, b)
+        key = (x - 1) * ny + y
+        slots[j] = key
+        positions[x] += 1
+        count += 1
+        largest = max(largest, last(F.simplices[i]))
+    end
+    first = 1
+    @inbounds for i in eachindex(positions)
+        next = first + positions[i]
+        positions[i] = first
+        first = next
+    end
+    ids = Vector{Int}(undef, count)
+    grades = Vector{NTuple{2,Int}}(undef, count)
+    @inbounds for (j, i) in enumerate(indices)
+        key = slots[j]
+        iszero(key) && continue
+        x, y = divrem(key - 1, ny)
+        bucket = x + 1
+        position = positions[bucket]
+        ids[position] = i
+        grades[position] = (x + 1, y + 1)
+        positions[bucket] += 1
+    end
+    return ids, grades, largest
+end
+
+function _free_koszul_betti(F, scales, levels, dim, coordinate)
+    simplices = F.simplices
+    lower_start = searchsortedlast(simplices, dim - 1; by=_koszul_arity) + 1
+    lower_end = searchsortedlast(simplices, dim; by=_koszul_arity)
+    x, y = _koszul_rank_axis(scales), _koszul_rank_axis(levels)
+    lower = Int[]
+    largest = 0
+    other = 3 - coordinate
+    @inbounds for i in lower_start:lower_end
+        grade = F.grades[i]
+        if grade[coordinate] <= last(x) && grade[other] <= last(y)
+            push!(lower, i)
+            largest = max(largest, last(simplices[i]))
+        end
+    end
+    cells, cell_grades, cell_max = _koszul_ordered_free_cells(
+        F, lower_end+1:length(simplices), x, y, coordinate)
+    bits = 64 - leading_zeros(UInt64(max(largest, cell_max)))
+    down = _koszul_encoded_supports(F, lower, cells, dim, bits)
+    return _cycle_betti(down, cell_grades, length(lower), length(scales), length(levels))
+end
+
 function _active_koszul_axes(cells, cofaces, nx, ny)
     used_scales, used_levels = falses(nx), falses(ny)
     for chain in (cells, cofaces)
@@ -491,12 +579,15 @@ function _cycle_betti(down, grades, lower, nx, ny)
 end
 
 function _sparse_betti(F, scales, levels, dim)
+    # Simplex sizes are ordered. Without cofaces, only the cycle sweep is needed.
+    free = isempty(F.simplices) || length(last(F.simplices)) - 1 <= dim
+    sweep = free ? _free_koszul_betti : _sparse_betti_sweep
     if length(levels) > 2length(scales)
         # The Koszul square is symmetric in the two axes over F₂.
         # Sweep the longer axis to rebuild the boundary basis fewer times.
-        return map(permutedims, _sparse_betti_sweep(F, levels, scales, dim, 2))
+        return map(permutedims, sweep(F, levels, scales, dim, 2))
     end
-    return _sparse_betti_sweep(F, scales, levels, dim, 1)
+    return sweep(F, scales, levels, dim, 1)
 end
 
 function _sparse_betti_sweep(F, scales, levels, dim, coordinate)

@@ -3,6 +3,20 @@ using Tables
 using MultiparameterPersistence
 import MLJModelInterface as MMI
 
+@testset "Koszul grid ranks keep floating-point boundary conventions" begin
+    for axis in ([-2.0, -1.0, -0.0, 1.0], [-2.0, -0.25, 0.0, 1.5],
+                 [0x1p52 - 2, 0x1p52 - 1, 0x1p52], [-0x1p52, -0x1p52 + 1])
+        ranked_axis = MultiparameterPersistence._koszul_rank_axis(axis)
+        grades = [value for tick in axis for value in (prevfloat(tick), tick, nextfloat(tick))
+                  if value <= last(axis)]
+        push!(grades, -floatmax(Float64))
+        @test all(grades) do grade
+            MultiparameterPersistence._koszul_rank_grade(ranked_axis, grade) ==
+                searchsortedfirst(axis, grade; lt=(<))
+        end
+    end
+end
+
 @testset "Function-Rips and exact F₂ invariants" begin
     F=bifiltration([[0.0],[1.0]],[0.,1.])
     axes=(scales=[0.,1.],levels=[0.,1.])
