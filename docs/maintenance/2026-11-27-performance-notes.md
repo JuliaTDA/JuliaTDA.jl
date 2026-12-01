@@ -1128,10 +1128,28 @@ No Bonsai, o perfil registrou 15.914 de 2.097.152 raízes na floresta primal e 2
 
 Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. Entre as versões Julia, a ordem e as localizações também coincidiram. Passaram 392 verificações focadas em Julia 1.12.5 e 392 em Julia 1.10.10, com checagem de limites. Cada grupo rodou individualmente com teto de 1 GiB e swap desativado. O pico da rodada foi de 672,0 MiB, com zero eventos de OOM. [Amostras, perfil, scripts e verificações](2026-12-01-cubical-counted-byte-forests-results.jsonl)
 
+## Reserva da tabela de faces de Alpha de 4D a 6D
+
+O commit `2f61b2a` dimensiona previamente a tabela das faces imediatas das células máximas. A capacidade inicial é metade do número de incidências, arredondada para cima, pois cada face pertence a no máximo duas células de uma triangulação.
+
+| Nuvem uniforme | Símplices | Intervalos | Alocações na montagem dos graus | Montagem dos graus, antes → depois | Julia completo, antes → depois | GUDHI 3.13.0 `safe` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4D, 4.096 pontos, H₀–H₃ | 732.201 | 65.840 | 40,15 → 34,21 MB | 0,143 → 0,139 s | 0,629 → 0,625 s | 1,565 s |
+| 6D, 240 pontos, H₀–H₅ | 1.146.885 | 16.355 | 71,01 → 65,06 MB | 0,509 → 0,506 s | 1,177 → 1,176 s | 3,409 s |
+
+Cada braço Julia fez seis blocos alternados de pelo menos 3,4 s em um núcleo lógico. Os tempos são medianas por chamada. Os intervalos de confiança de 95% da razão dos tempos médios pareados na montagem dos graus foram 0,945–0,973 em 4D e 0,991–0,997 em 6D. Os intervalos correspondentes do tempo completo incluíram 1. A medição completa começa com os pontos já carregados e inclui a triangulação e a persistência sobre F₂. Os tempos do GUDHI vêm de rodadas anteriores nas mesmas entradas e no mesmo núcleo. [Construção de complexos Alpha no GUDHI](https://gudhi.inria.fr/doc/latest/group__alpha__complex.html)
+
+As versões Julia preservaram bit a bit os graus e os extremos ordenados dos 82.195 intervalos, com seus símplices de nascimento e morte. O GUDHI `exact` confirmou todos os extremos com desvio máximo de 4,44 × 10⁻¹⁶, após a conversão de raio ao quadrado para diâmetro e com corte de persistência de 10⁻¹⁰.
+
+O piloto que eliminou o vetor de raios dos tetraedros poupou 2,20 MB por chamada e preservou os graus em Julia 1.12 na nuvem de 40.960 pontos. No Julia 1.10, mudou o arredondamento de alguns graus de arestas, triângulos e tetraedros em quatro nuvens de controle. A revisão anterior coincidiu com a montagem geral nos quatro controles. Esse piloto e o reuso da fatoração do circuncentro ficaram fora do commit por causa das diferenças numéricas.
+
+Passaram 334 verificações da suíte Alpha em Julia 1.12.5 e 334 em Julia 1.10.10, com checagem de limites. Os grupos rodaram um por vez, com teto de 1 GiB, swap desativado e zero eventos de OOM. O pico medido foi de 717,4 MiB, incluindo as suítes e os pilotos. [Amostras pareadas, hashes, scripts e validação](2026-12-01-alpha-grade-allocation-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
 | TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
 | TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
 | TDARipserer.jl | `dd012ec` | Intervalos compactos em volumes de paleta |
