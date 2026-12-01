@@ -1685,10 +1685,25 @@ No diagnóstico de 4.096 pontos com o grafo pronto, a mediana dos caminhos caiu 
 
 Passaram 392 verificações no Julia 1.12.5, com a suíte funcional sem Aqua, e 85 no Julia 1.10.10, com a suíte geodésica. Os escopos rodaram em série com teto de 1 GiB e swap desativado. Entre os escopos concluídos, o maior pico foi de 870,1 MiB. Com 6.144 pontos, a paridade da matriz também foi confirmada. O teto de memória encerrou a primeira tentativa de cronometragem e uma segunda execução interrompeu a amostragem ao detectar memória ainda residente. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-components-results.jsonl)
 
+## 1 de dezembro — Poda exata para vizinhos Manhattan
+
+O commit `f9a4df7` usa a diferença absoluta em um eixo como limite inferior para a distância Manhattan. A busca percorre os candidatos no eixo de maior amplitude e para quando o menor limite restante excede a distância do último vizinho aceito. O índice original resolve empates. A busca indexada atende nuvens Float32 e Float64 de uma a oito dimensões com poucos vizinhos, dentro dos limites numéricos já usados pela busca euclidiana.
+
+| Nuvem | Pontos | k | Julia `d3c6f5c` | Julia atual | SciPy 1.17.1 | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quadrado uniforme (Manhattan) | 1.537 | 5 | 256,76 ms | 95,46 ms | 154,07 ms | 78,65 MB → 19,81 MB | 0,3654–0,3774 |
+| Quadrado uniforme (Manhattan) | 4.096 | 8 | 2.784,12 ms | 852,08 ms | 1.358,47 ms | 548,28 MB → 138,03 MB | 0,3047–0,3668 |
+| Espiral 3D (euclidiana) | 2.048 | 8 | 265,99 ms | 264,08 ms | — | 35,45 MB → 35,45 MB | 0,9885–0,9982 |
+
+As medianas vieram de seis blocos de pelo menos 3,6 s em um núcleo, da nuvem de pontos à matriz densa. As revisões Julia alternaram a ordem dentro de cada bloco e coincidiram bit a bit nos três casos. O SciPy montou o grafo com `cKDTree.query(p=1)` e calculou os caminhos com `csgraph.dijkstra`. As matrizes Manhattan coincidiram exatamente com o SciPy nos dois tamanhos. [Busca de vizinhos no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.cKDTree.query.html) · [Dijkstra no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.sparse.csgraph.dijkstra.html)
+
+Passaram 671 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 364 no Julia 1.10.10, incluindo a suíte geodésica. Os 270 testes em comum de vizinhança e paridade Manhattan cobriram empates, duplicatas e coordenadas em escalas diferentes. Os escopos rodaram em série com teto de 1 GiB e swap desativado. O maior pico foi de 741,2 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-manhattan-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `f9a4df7` | Poda exata de vizinhos Manhattan na construção do grafo geodésico |
 | MetricSpaces.jl | `d3c6f5c` | Transposição da saída geodésica restrita a componentes conexos |
 | MetricSpaces.jl | `137315a` | Adjacência compacta, fila Dijkstra reutilizável e poda exata na busca geodésica |
 | PersistenceInference.jl | `17d2b09` | Permutações HSIC em painéis com a mesma redução densa |
