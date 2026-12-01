@@ -1364,6 +1364,22 @@ O piloto com um limite adicional antes de carregar o potencial da coluna aumento
 
 Passaram 416 verificações de matching com checagem de limites em cada versão, Julia 1.10.10 e 1.12.5, incluindo a coluna 65.535 e a primeira coluna que exige o caminho de 32 bits. Os processos rodaram um por vez, com teto de 1 GiB, swap desativado, pico registrado de 447,1 MiB e zero eventos de OOM. [Amostras, receitas e verificações](2026-12-01-wasserstein-compact-columns-results.jsonl)
 
+## 1 de dezembro — Escrita contínua e ordenação de vizinhos no ToMATo
+
+O commit `4087709` usa um cursor contínuo para preencher a adjacência compacta na grade 2D. O vetor cresce quando os candidatos exigem mais espaço e seu comprimento é ajustado ao final. Na preparação do ToMATo, a densidade usa as linhas de vizinhos da grade e a ordenação acontece depois de remover os vizinhos de densidade menor ou igual. Os vizinhos restantes são ordenados pelo ID original antes de escolher a bacia e avaliar os contatos. Isso conserva os empates, incluindo os testes com zero sinalizado.
+
+| Entrada, preparação e seis cortes | Julia anterior | Julia atual | SciPy + GUDHI | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Uniforme 2D, 1.048.576 pontos | 2.004,80 ms | 1.961,05 ms | — | 0,916–1,259 |
+| Uniforme 2D, 262.144 pontos | 402,87 ms | 369,21 ms | — | 0,813–0,957 |
+| Uniforme 2D em ranks, 262.144 pontos | 501,87 ms | 479,59 ms | 1.006,33 ms | 0,952–0,962 |
+| Uniforme 3D, 262.144 pontos | 511,15 ms | 513,63 ms | — | 0,978–1,020 |
+| Ilhas 2D, 131.072 pontos | 188,73 ms | 182,30 ms | — | 0,938–1,048 |
+
+Cada revisão usou seis blocos de pelo menos 3,4 s, em um núcleo e com as coordenadas residentes. O intervalo usa as medianas dos blocos pareados. Entre as revisões Julia, coincidiram as densidades brutas, os estados preparados, os rótulos e os diagramas de fusão. A comparação externa usou vizinhança por raio e ranks estáveis da décima distância. SciPy 1.17.1 construiu a vizinhança e estimou a densidade. GUDHI 3.13.0 produziu as mesmas seis partições. [Manual de agrupamento do GUDHI](https://gudhi.inria.fr/python/latest/clustering.html)
+
+Os pilotos compararam o cursor contínuo, a ordenação após a filtragem, uma varredura direta de distâncias e uma variante da seleção de ordem com pivô de três valores e redução vetorizada de empates. As variantes da seleção não deram ganhos consistentes. Na nuvem de um milhão de pontos, a busca da âncora após ordenar os vizinhos levou 1.898,83 ms. A variante que escolhe a âncora durante a filtragem levou 1.912,75 ms na comparação pareada do fluxo completo, com as mesmas saídas. A suíte funcional passou 330 verificações em Julia 1.10.10 e 330 em Julia 1.12.5 com checagem de limites. As duas execuções completas do Aqua atingiram o teto do cgroup ao abrir subprocessos. Passaram as verificações em um processo, incluindo detecção de ambiguidades, parâmetros de tipo, exports, extras, compatibilidade e pirataria de métodos. A análise de dependências não utilizadas e tarefas persistentes do Aqua ficou sem resultado. Os ensaios rodaram um escopo por vez com teto de 1 GiB e swap desativado. O maior pico registrado nos escopos concluídos foi de 780,8 MiB. [Amostras, receitas e verificações](2026-12-01-tomato-deferred-neighbor-sort-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1454,6 +1470,7 @@ Passaram 416 verificações de matching com checagem de limites em cada versão,
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
 | ToMATo.jl | `a14b35f`, `4be3fe9` | Busca de densidade na grade e escrita espacial da adjacência |
 | ToMATo.jl | `5edc418`, `a7e2f80` | Adjacência orientada por densidade para as bacias e busca contígua da grade 2D |
+| ToMATo.jl | `4087709` | Cursor contínuo e ordenação dos vizinhos nas bacias |
 | PersistenceInference.jl | `3aa8c8b`, `6e95a76`, `2ce5849` | Permutações e projeções do HSIC e buffers de bandas simultâneas |
 
 Os arquivos de resultados das rodadas finais incluem hashes dos arquivos de produção. O branch local `experiment/mapper-indexed-pullbacks` contém `ebc950b`, a referência Julia dos testes de DBSCAN. [Comandos e revisões de referência](../../benchmarks/performance/README.md)
