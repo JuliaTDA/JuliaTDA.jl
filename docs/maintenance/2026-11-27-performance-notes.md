@@ -1618,10 +1618,28 @@ As duas revisões Julia coincidiram bit a bit. Cada mediana usa seis blocos de p
 
 A suíte de kernels e as comparações diferenciais somaram 584 verificações em cada versão Julia 1.12.5 e 1.10.10, com checagem de limites. Cada escopo teve teto de 1 GiB, swap desativado e zero OOM. O maior pico foi 398,7 MiB. [Amostras, receitas e verificações](2026-12-01-scale-space-grid-results.jsonl)
 
+## 1 de dezembro — Kernel de espaço de escala denso em blocos e grades diádicas
+
+A implementação de `f42b840` calcula os argumentos de `exp` e `expm1` em blocos de 64 pares para permitir vetorização. A multiplicação e a soma seguem a ordem original. Quando as coordenadas pertencem a uma grade diádica compacta, o kernel codifica os extremos e as persistências com inteiros. Duas tabelas de cerca de 1 MiB cada, no máximo, guardam as exponenciais por distância ao quadrado e por produto das persistências. A escala é uma potência de dois, de modo que a conversão dos índices para os argumentos em Float64 é exata. A busca por janelas continua atendendo os pares esparsos. O commit `d0bfc29` tornou explícito o tipo das tuplas codificadas após o primeiro ensaio revelar despacho dinâmico no laço da tabela.
+
+| Entrada | Barras | σ | Julia anterior | Julia atual | GUDHI 3.13.0 | SciPy 1.17.1 | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Denso contínuo | 2.048 × 3.072 | 0,7 | 51,74 ms | 40,09 ms | 294,85 ms | 51,81 ms | 123,02 kB → 124,11 kB | 0,7705–0,7753 |
+| Denso contínuo em escala maior | 8.192 × 12.288 | 0,7 | 856,88 ms | 663,62 ms | — | 991,22 ms | 491,66 kB → 492,75 kB | 0,7707–0,7775 |
+| Denso com barras próximas da diagonal | 4.096 × 4.096 | 0,7 | 124,57 ms | 96,88 ms | — | 134,68 ms | 196,75 kB → 197,84 kB | 0,7676–0,7895 |
+| H₁ do Bonsai completo em duas metades | 12.558 × 12.559 | 16,0 | 1,713 s | 129,76 ms | — | 2,026 s | 603,02 kB → 2,31 MB | 0,0753–0,0760 |
+| H₁ do Bonsai, recortes divididos por 16 | 4.096 × 6.144 | 0,0625 | 267,01 ms | 20,90 ms | 1,414 s | 314,88 ms | 245,90 kB → 1,56 MB | 0,0780–0,0790 |
+| Controle esparso fracionário | 8.192 × 12.288 | 0,001 | 7,73 ms | 7,71 ms | — | 13,91 ms | 1,66 MB → 1,66 MB | 0,9950–1,0011 |
+
+Cada mediana usa seis blocos de pelo menos 3,6 s, em um núcleo, com os diagramas já em memória. As revisões Julia alternaram a ordem e coincidiram bit a bit. As referências do denso menor e do controle esparso têm os mesmos hashes de entradas e resultado da rodada de janelas. Nas novas medições densas, o SciPy calculou distâncias ao quadrado com `cdist` e usou `expm1` para as barras próximas da diagonal. O GUDHI usou lotes de até 192 barras no recorte do Bonsai, com a mesma conversão de largura de banda e normalização da rodada anterior. As maiores diferenças relativas nas novas medições foram 3,01e−13 para GUDHI e 4,12e−11 para SciPy. [Kernel do GUDHI](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/kernel_methods.html#PersistenceScaleSpaceKernel) · [Distâncias do SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.distance.cdist.html)
+
+Passaram 594 verificações em cada versão Julia 1.12.5 e 1.10.10, com checagem de limites. Os escopos rodaram um por vez com teto de 1 GiB, swap desativado e zero OOM. O maior pico foi de 310,0 MiB. [Amostras, pilotos e receitas](2026-12-01-scale-space-dense-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDAPersistenceDiagrams.jl | `d0bfc29` | Blocos e tabelas diádicas no kernel de espaço de escala denso |
 | TDAPersistenceDiagrams.jl | `1258235` | Contagem exata no kernel de espaço de escala em grade inteira |
 | TDAPersistenceDiagrams.jl | `776b974` | Poda exata de contribuições no kernel de espaço de escala |
 | TDAPersistenceDiagrams.jl | `8e41b8b` | Busca exata dos maiores pares para vetores topológicos |
