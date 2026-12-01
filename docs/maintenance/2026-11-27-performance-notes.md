@@ -1582,10 +1582,32 @@ Cada célula é a mediana de seis blocos de pelo menos 3,6 s, em um núcleo, com
 
 Passaram 1.589 verificações do pacote em Julia 1.12.5. A verificação de tarefas persistentes do Aqua ficou pendente após atingir o teto de memória. As outras verificações do Aqua passaram. O grupo de doctests registrou zero casos pela condição de versão existente. As versões 1.12.5 e 1.10.10 também passaram em 800 comparações diferenciais cada, com checagem de limites. Os escopos rodaram um por vez com teto de 1 GiB e swap desativado. Os picos foram 512,5 MiB para Julia e 492,0 MiB para a comparação externa. As verificações concluídas usaram o ambiente resolvido pelo Pkg.test, com pico de 552,4 MiB nos escopos de teste que terminaram. [Amostras, receitas e verificações](2026-12-01-topological-vector-results.jsonl)
 
+## 1 de dezembro — Janelas exatas no kernel de espaço de escala
+
+O commit `776b974` aplica o limite de arredondamento da gaussiana aos pares de barras. Se a diferença ao quadrado em um único eixo dividida por `8σ` já atinge 746, a contribuição desse par em Float64 é zero. O kernel usa janelas nesse eixo e acumula os pares restantes na mesma ordem. Para diagramas densos, uma amostra de ocupação mantém a avaliação direta com coordenadas e persistências compactas. O espaço de trabalho cresce linearmente com o número de barras. [Definição do kernel de espaço de escala](https://openaccess.thecvf.com/content_cvpr_2015/papers/Reininghaus_A_Stable_Multi-Scale_2015_CVPR_paper.pdf#page=4)
+
+| Entrada | Barras | σ | Julia anterior | Julia atual | GUDHI 3.13.0 | SciPy 1.17.1 | Alocação Julia atual por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Esparso sintético | 1.024 × 1.536 | 0,001 | 12,29 ms | 438,21 µs | 91,31 ms | 599,91 µs | 196,88 kB | 0,0351–0,0359 |
+| Esparso sintético | 8.192 × 12.288 | 0,001 | 788,70 ms | 7,58 ms | — | 13,91 ms | 1,66 MB | 0,0096–0,0097 |
+| Controle denso | 2.048 × 3.072 | 0,7 | 56,49 ms | 52,13 ms | 294,85 ms | 51,81 ms | 123,02 kB | 0,911–0,929 |
+| Controle denso com um ponto distante | 2.048 × 3.072 | 0,7 | 57,16 ms | 53,41 ms | — | — | 196,97 kB | 0,926–0,938 |
+| H₁ do Bonsai, dois recortes | 4.096 × 6.144 | 0,000125 | 135,83 ms | 4,55 ms | 1,431 s | 4,06 ms | 828,06 kB | 0,0331–0,0338 |
+| Esparso sintético em escala maior | 32.768 × 49.152 | 0,001 | — | 27,36 ms | — | 48,64 ms | 6,67 MB | — |
+
+Cada tempo é a mediana de seis blocos de pelo menos 3,6 s, em um núcleo, com os diagramas residentes. As versões Julia alternaram a ordem dos blocos pareados. A anterior fazia o produto cartesiano sem alocar buffers por chamada. Os resultados Julia coincidiram bit a bit, incluindo uma execução de referência fora do cronômetro para o maior par, com 1.610.612.736 combinações possíveis.
+
+O GUDHI usou `bandwidth = √(4σ)`, com ajuste do fator de normalização, e lotes de até 192 barras nos dois casos maiores. O adaptador SciPy usou árvores KD e reavaliou a fórmula nos pares retornados. No controle denso usou `cdist` em blocos. As maiores diferenças relativas foram 9,97e−8 para GUDHI e 8,49e−14 para SciPy. [Kernel do GUDHI](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/kernel_methods.html#PersistenceScaleSpaceKernel) · [Busca esparsa do SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.spatial.cKDTree.sparse_distance_matrix.html)
+
+No recorte inteiro do Bonsai, a janela no eixo da morte reteve 390.921 pares, e 107.000 coincidiam também no eixo do nascimento. O adaptador esparso do SciPy foi mais rápido nesse recorte.
+
+Passaram 574 verificações em cada uma das versões Julia 1.12.5 e 1.10.10, incluindo 400 comparações diferenciais e checagem de limites. Os escopos rodaram um por vez sob teto de 1 GiB, com swap desativado e zero OOM. O maior pico foi de 324,9 MiB. [Amostras, receitas e verificações](2026-12-01-scale-space-windows-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDAPersistenceDiagrams.jl | `776b974` | Poda exata de contribuições no kernel de espaço de escala |
 | TDAPersistenceDiagrams.jl | `8e41b8b` | Busca exata dos maiores pares para vetores topológicos |
 | TDAmapper.jl | `625591f` | Contagem de interseções dos nervos em uma passada em coberturas de menor sobreposição |
 | TDAmapper.jl | `b741c10` | Alocação exata dos vetores de membros de coberturas ordenadas |
