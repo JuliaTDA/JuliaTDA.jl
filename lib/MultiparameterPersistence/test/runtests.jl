@@ -92,6 +92,19 @@ end
                           vcat(F.grades[keep], fill((1, 0), 3)))
     @test map(grid -> grid.values, bigraded_betti(bridge; axes...)) == map(grid -> grid.values, B)
 
+    # Occupied levels trigger the dynamic forest. The first component needs
+    # an edge replacement, and the later vertices stay isolated.
+    extra_levels = 3:196
+    tall = Bifiltration(vcat(bridge.simplices, [(100 + i,) for i in extra_levels]),
+                        vcat(bridge.grades, [(2, i) for i in extra_levels]))
+    forest = bigraded_betti(tall; scales=axes.scales, levels=0:last(extra_levels))
+    for (order, (table, coarse)) in enumerate(zip(forest, B))
+        expected = zeros(Int, 3, last(extra_levels) + 1)
+        expected[:, 1:3] = coarse.values
+        order == 1 && (expected[3, 4:end] .= 1)
+        @test table.values == expected
+    end
+
     fine = bigraded_betti(F; scales=[-2.0, -0.0, 0.25, 1.0, 1.5, 2.0, 5.0],
                          levels=[-2.0, 0.0, 0.2, 1.0, 1.9, 2.0, 5.0])
     for (refined, coarse) in zip(fine, B)

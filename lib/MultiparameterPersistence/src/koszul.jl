@@ -1,3 +1,5 @@
+include("component_forest.jl")
+
 @inline function _join_components!(parents, sizes, u, v)
     a, b = _component_root!(parents, u), _component_root!(parents, v)
     a == b && return false
@@ -38,7 +40,6 @@ function _component_betti(F, scales, levels)
     vertex_ids, edge_ids, endpoints = _component_incidence(F)
     ns, nl = length(scales), length(levels)
     n = length(vertex_ids)
-    beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
     used_scales, used_levels = falses(ns), falses(nl)
     x, y = _koszul_rank_axis(scales), _koszul_rank_axis(levels)
     vertices = _component_ranked_grades(@view(F.grades[vertex_ids]), x, y, used_scales, used_levels)
@@ -46,6 +47,12 @@ function _component_betti(F, scales, levels)
     # An axis position with no events repeats the previous complex, so its
     # Koszul square has an identity direction and contributes zero.
     active_scales, active_levels = findall(used_scales), findall(used_levels)
+    # The row sweep is cheaper on short grids. A dynamic forest avoids
+    # revisiting all events for each level on taller grids.
+    if length(active_levels) >= 192 && n <= typemax(Int32) ÷ 2 && nl <= typemax(UInt32)
+        return _dynamic_component_betti(vertices, edges, endpoints, ns, nl)
+    end
+    beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
     parents = Vector{Int}(undef, n)
     sizes, fresh, oldest = similar(parents), similar(parents), similar(parents)
     dims, previous_dims = zeros(Int, length(active_scales)), zeros(Int, length(active_scales))
