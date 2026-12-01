@@ -1735,10 +1735,29 @@ No diagnóstico complementar com 16.384 pontos, liberar a saída entre chamadas 
 
 Passaram 949 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 642 no Julia 1.10.10, incluindo a suíte geodésica. As duas versões passaram pelas mesmas 168 verificações da árvore e dos caminhos, com empates, coordenadas subnormais e tamanhos irregulares. Os escopos rodaram em série com teto de 1 GiB e swap desativado. O maior pico foi de 410,9 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-kdtree-results.jsonl)
 
+## 1 de dezembro — Montagem direta da adjacência geodésica
+
+O commit `982db6e` monta a adjacência ponderada diretamente a partir dos vizinhos da busca indexada. A primeira passada guarda os destinos e conta as arestas por vértice. Ela remove uma escolha recíproca quando a mesma aresta já entrou pela origem anterior. A segunda passada grava os destinos e pesos em segmentos contíguos por vértice. A ordem das arestas e os pesos zero são preservados. Os índices temporários usam 32 bits quando o número de pontos cabe nesse tipo.
+
+Com 16.384 pontos e o índice de vizinhos pronto, a montagem alocou 3,27 MB por chamada, ante 14,06 MB. Os vetores de adjacência e pesos coincidiram bit a bit em seis cenários do diagnóstico, incluindo buscas com 64 candidatos.
+
+| Pontos | Origens | Julia `deeedc3` | Julia atual | SciPy 1.17.1 | Alocação Julia por chamada | IC 95% atual/anterior |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16.384 | 16 | 71,43 ms | 40,91 ms | 54,42 ms | 17,87 MB → 7,08 MB | 0,5723–0,5768 |
+| 32.768 | 16 | 160,47 ms | 100,05 ms | 119,87 ms | 34,78 MB → 14,20 MB | 0,6006–0,6378 |
+| 65.536 | 16 | 499,36 ms | 254,90 ms | 258,71 ms | 79,90 MB → 28,46 MB | 0,4943–0,5265 |
+
+As entradas são nuvens euclidianas 2D com `k=8`, em um núcleo. Cada mediana veio de seis blocos de pelo menos 3,6 s. A medição inclui a montagem do grafo e as mesmas 16 linhas de distâncias nas três implementações. As revisões Julia coincidiram bit a bit. As matrizes também coincidiram exatamente com o SciPy. [Formato CSR no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.sparse.csr_array.html) · [Dijkstra no SciPy](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.sparse.csgraph.dijkstra.html)
+
+Em 16.384 e 32.768 pontos, o Julia ficou à frente do SciPy. Em 65.536 pontos, a diferença entre medianas foi de 3,8 ms e o IC de 95% da razão Julia/SciPy ficou em 0,9525–1,0294. Em um diagnóstico separado de 16.384 pontos, com a saída liberada após cada chamada, o tempo médio de coleta de lixo caiu de 8,7 para 4,2 ms por chamada.
+
+Passaram 1.168 verificações no Julia 1.12.5, incluindo a suíte funcional sem Aqua, e 861 no Julia 1.10.10, incluindo a suíte geodésica. As duas versões conferiram 216 matrizes completas e recortes em nuvens Float32 e Float64. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 373,5 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-geodesic-csr-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MetricSpaces.jl | `982db6e` | Montagem direta da adjacência ponderada em buscas indexadas |
 | MetricSpaces.jl | `deeedc3` | Árvore k-d exata na construção dos grafos geodésicos |
 | MetricSpaces.jl | `0c70783` | Distâncias geodésicas limitadas às origens pedidas |
 | MetricSpaces.jl | `f9a4df7` | Poda exata de vizinhos Manhattan na construção do grafo geodésico |
