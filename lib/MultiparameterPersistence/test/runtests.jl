@@ -85,6 +85,14 @@ end
     @test B.beta0.values == [4 0 0; 0 0 0; 0 0 0]
     @test B.beta1.values == [0 2 0; 2 0 0; 0 0 0]
     @test B.beta2.values == [0 0 0; 0 1 0; 0 0 0]
+
+    fine = bigraded_betti(F; scales=[-2.0, -0.0, 0.25, 1.0, 1.5, 2.0, 5.0],
+                         levels=[-2.0, 0.0, 0.2, 1.0, 1.9, 2.0, 5.0])
+    for (refined, coarse) in zip(fine, B)
+        expected = zeros(Int, 7, 7)
+        expected[[2, 4, 6], [2, 4, 6]] = coarse.values
+        @test refined.values == expected
+    end
     @test all(grid -> all(iszero, grid.values), bigraded_betti(Bifiltration([], []); axes..., dim=2))
 end
 

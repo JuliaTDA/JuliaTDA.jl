@@ -9,86 +9,131 @@
     return true
 end
 
+@inline function _component_history_root(parents, joined, v, scale)
+    # Each vertex acquires a parent once per level, at the merge's scale.
+    @inbounds while joined[v] <= scale
+        v = parents[v]
+    end
+    return v
+end
+
+function _component_ranked_grades(grades, scales, levels, used_scales, used_levels)
+    result = Vector{NTuple{2,Int}}(undef, length(grades))
+    ns, nl = length(scales), length(levels)
+    @inbounds for i in eachindex(grades)
+        a, b = grades[i]
+        x = a > last(scales) ? ns + 1 : _koszul_rank_grade(scales, a)
+        y = b > last(levels) ? nl + 1 : _koszul_rank_grade(levels, b)
+        result[i] = (x, y)
+        if x <= ns && y <= nl
+            used_scales[x] = true
+            used_levels[y] = true
+        end
+    end
+    return result
+end
+
+@inline function _component_touch!(parents, sizes, stamps, u, stamp)
+    @inbounds if stamps[u] != stamp
+        stamps[u] = stamp
+        parents[u] = u
+        sizes[u] = 1
+    end
+    return nothing
+end
+
 function _component_betti(F, scales, levels)
     vertex_ids, edge_ids, endpoints = _component_incidence(F)
-    vertex_grades, edge_grades = F.grades[vertex_ids], F.grades[edge_ids]
     ns, nl = length(scales), length(levels)
     n = length(vertex_ids)
     beta0, beta1, beta2 = zeros(Int, ns, nl), zeros(Int, ns, nl), zeros(Int, ns, nl)
+    used_scales, used_levels = falses(ns), falses(nl)
+    x, y = _koszul_rank_axis(scales), _koszul_rank_axis(levels)
+    vertices = _component_ranked_grades(@view(F.grades[vertex_ids]), x, y, used_scales, used_levels)
+    edges = _component_ranked_grades(@view(F.grades[edge_ids]), x, y, used_scales, used_levels)
+    # An axis position with no events repeats the previous complex, so its
+    # Koszul square has an identity direction and contributes zero.
+    active_scales, active_levels = findall(used_scales), findall(used_levels)
+    parents, previous_parents = Vector{Int}(undef, n), Vector{Int}(undef, n)
+    joined, previous_joined = similar(parents), fill(typemax(Int), n)
+    sizes, fresh = similar(parents), similar(parents)
+    dims, previous_dims = zeros(Int, length(active_scales)), zeros(Int, length(active_scales))
+    merges, previous_merges = similar(dims), zeros(Int, length(active_scales))
+    merged, merged_sizes, stamps = Vector{Int}(undef, 2n), Vector{Int}(undef, 2n), zeros(Int, 2n)
 
-    previous, current = zeros(Int, n, ns), zeros(Int, n, ns)
-    previous_dims, current_dims = zeros(Int, ns), zeros(Int, ns)
-    previous_merges, current_merges = zeros(Int, ns), zeros(Int, ns)
-    active = falses(n)
-    parents, sizes = Vector{Int}(undef, n), Vector{Int}(undef, n)
-    merged, merged_sizes = Vector{Int}(undef, 2n), Vector{Int}(undef, 2n)
-    incoming = zeros(Int, n)
-
-    @inbounds for (j, level) in enumerate(levels)
-        parents .= eachindex(parents)
-        fill!(sizes, 1)
-        fill!(active, false)
+    previous_level = 0
+    @inbounds for level in active_levels
+        fill!(joined, typemax(Int))
         vertex = edge = 1
-        components = merges = 0
-        for (i, scale) in enumerate(scales)
-            new_vertex = false
-            while vertex <= n && vertex_grades[vertex][1] <= scale
-                if vertex_grades[vertex][2] <= level
-                    active[vertex] = true
+        components = merge_count = left_dim = left_scale = corner_dim = corner_merges = 0
+        for (i, scale) in enumerate(active_scales)
+            # Each newly born component must contain only vertices first active
+            # at this exact grid position.
+            born = 0
+            corner_end = vertex - 1
+            while vertex <= n && vertices[vertex][1] <= scale
+                if vertices[vertex][2] <= level
+                    parents[vertex] = vertex
+                    sizes[vertex] = 1
+                    is_new = vertices[vertex] == (scale, level)
+                    fresh[vertex] = is_new ? scale : 0
                     components += 1
-                    new_vertex = true
+                    born += is_new
                 end
                 vertex += 1
             end
-            while edge <= length(endpoints) && edge_grades[edge][1] <= scale
-                if edge_grades[edge][2] <= level
+            while edge <= length(endpoints) && edges[edge][1] <= scale
+                if edges[edge][2] <= level
                     u, v = endpoints[edge]
-                    joined = _join_components!(parents, sizes, u, v)
-                    components -= joined
-                    merges += joined
+                    a = _component_history_root(parents, joined, u, scale)
+                    b = _component_history_root(parents, joined, v, scale)
+                    if a != b
+                        if sizes[a] < sizes[b]
+                            a, b = b, a
+                        end
+                        new_a, new_b = fresh[a] == scale, fresh[b] == scale
+                        born -= new_a || new_b
+                        fresh[a] = new_a && new_b ? scale : 0
+                        parents[b] = a
+                        joined[b] = scale
+                        sizes[a] += sizes[b]
+                        components -= 1
+                        merge_count += 1
+                    end
                 end
                 edge += 1
             end
-            current_dims[i] = components
-            current_merges[i] = merges
 
-            # H₀ maps component labels to component labels. The first
-            # Koszul rank counts the center components hit by either map.
-            # The second is the incidence rank of a bipartite graph on
-            # the left and below components, with an edge per corner component.
-            count_incoming = i == 1 || new_vertex
-            left_dim = i > 1 ? current_dims[i - 1] : 0
-            corner_dim = i > 1 ? previous_dims[i - 1] : 0
-            # A map with no component merges is injective. Otherwise
-            # visit only the root of each corner component.
-            count_corner = corner_dim != 0 && previous_merges[i] != previous_merges[i - 1]
-            if count_corner
-                merged .= eachindex(merged)
-                fill!(merged_sizes, 1)
-            end
-            stamp = (j - 1) * ns + i
-            r1 = count_incoming ? 0 : components
-            r2 = count_corner ? 0 : corner_dim
-            for v in eachindex(parents)
-                center = active[v] ? _component_root!(parents, v) : 0
-                current[v, i] = center
-                iszero(center) && continue
-                if count_incoming && incoming[center] != stamp &&
-                        ((i > 1 && current[v, i - 1] != 0) || previous[v, i] != 0)
-                    incoming[center] = stamp
-                    r1 += 1
+            # The corner map into the previous row is injective when no
+            # components merged with the horizontal step. Otherwise use
+            # each historical corner root as a bipartite incidence edge.
+            if corner_dim != 0 && previous_merges[i] != corner_merges
+                r2 = 0
+                stamp = (level - 1) * ns + scale
+                for v in 1:corner_end
+                    if vertices[v][2] <= previous_level && previous_joined[v] > left_scale
+                        a = _component_history_root(parents, joined, v, left_scale)
+                        b = n + _component_history_root(previous_parents, previous_joined, v, scale)
+                        _component_touch!(merged, merged_sizes, stamps, a, stamp)
+                        _component_touch!(merged, merged_sizes, stamps, b, stamp)
+                        r2 += _join_components!(merged, merged_sizes, a, b)
+                    end
                 end
-                if count_corner && previous[v, i - 1] == v
-                    r2 += _join_components!(merged, merged_sizes, current[v, i - 1], n + previous[v, i])
-                end
+            else
+                r2 = corner_dim
             end
-            beta0[i, j] = components - r1
-            beta1[i, j] = left_dim + previous_dims[i] - r1 - r2
-            beta2[i, j] = corner_dim - r2
+            beta0[scale, level] = born
+            beta1[scale, level] = left_dim + previous_dims[i] - (components - born) - r2
+            beta2[scale, level] = corner_dim - r2
+            dims[i], merges[i] = components, merge_count
+            left_dim, left_scale = components, scale
+            corner_dim, corner_merges = previous_dims[i], previous_merges[i]
         end
-        previous, current = current, previous
-        previous_dims, current_dims = current_dims, previous_dims
-        previous_merges, current_merges = current_merges, previous_merges
+        parents, previous_parents = previous_parents, parents
+        joined, previous_joined = previous_joined, joined
+        dims, previous_dims = previous_dims, dims
+        merges, previous_merges = previous_merges, merges
+        previous_level = level
     end
     return beta0, beta1, beta2
 end
