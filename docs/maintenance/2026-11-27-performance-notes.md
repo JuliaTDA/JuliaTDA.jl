@@ -1145,10 +1145,27 @@ O piloto que eliminou o vetor de raios dos tetraedros poupou 2,20 MB por chamada
 
 Passaram 334 verificações da suíte Alpha em Julia 1.12.5 e 334 em Julia 1.10.10, com checagem de limites. Os grupos rodaram um por vez, com teto de 1 GiB, swap desativado e zero eventos de OOM. O pico medido foi de 717,4 MiB, incluindo as suítes e os pilotos. [Amostras pareadas, hashes, scripts e validação](2026-12-01-alpha-grade-allocation-results.jsonl)
 
+## Imagens de persistência de H₀ com uma coluna
+
+O commit `d2d13d0` reaproveita o valor da gaussiana quando as duas bordas em x coincidem, como na grade ajustada a um diagrama de H₀ com todos os nascimentos iguais. Cada vértice visitado em y é avaliado uma vez por intervalo. A soma conserva a ordem original dos quatro termos. Em eixos ordenados largos em relação ao desvio padrão, duas buscas binárias delimitam os pixels que podem receber contribuições diferentes de zero em Float64.
+
+| Entrada | Pixels | Julia anterior | Julia atual | GUDHI 3.13.0 | IC 95% Julia atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H₀ de 65.536 pontos na reta, largura gaussiana padrão | 256 × 1 | 205,5 ms | 57,1 ms | 186,9 ms | 0,276–0,279 |
+| H₀ de 98.304 pontos na reta, desvio padrão 0,02 | 384 × 1 | 416,1 ms | 36,9 ms | 470,9 ms | 0,088–0,089 |
+| Controle 2D com 32.768 intervalos e nascimentos variados | 64 × 32 | 315,2 ms | 315,1 ms | — | 0,999–1,003 |
+
+Os diagramas de H₀ usam as lacunas entre pontos consecutivos em duas amostras uniformes na reta. Cada entrada inclui um intervalo essencial, descartado durante a transformação. Os tempos incluem transformar diagramas já carregados, com as grades ajustadas antes da medição. As versões Julia alternaram em seis blocos no mesmo processo, com um núcleo lógico. O GUDHI rodou em processo separado no mesmo núcleo. O menor lote durou 3,400 s. O IC usa bootstrap pareado da mediana das razões entre os tempos médios dos blocos.
+
+O GUDHI avaliou a densidade nos vértices em grupos de 4.096 intervalos e fez a média dos vértices adjacentes para obter os mesmos pixels. Os resultados Julia coincidiram bit a bit nas três entradas. No GUDHI, o maior desvio absoluto foi 5,97e-10 e o maior erro relativo em norma L₂ foi 1,30e-14. O somatório do GUDHI usa blocos, com outra ordem de adição. [Implementação da imagem de persistência no GUDHI](https://gudhi.inria.fr/python/latest/_modules/gudhi/representations/vector_methods.html#PersistenceImage)
+
+Passaram 309 verificações de imagens, incluindo 240 comparações aleatórias, em Julia 1.12.5 e 309 em Julia 1.10.10, com checagem de limites. O vetorizador MLJ passou 176 verificações em Julia 1.12.5. Os grupos rodaram um por vez, com teto de 1 GiB, swap desativado e zero eventos de OOM. O pico medido foi de 591,8 MiB. [Amostras, receitas e verificações](2026-12-01-persistence-image-single-column-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
 | TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
 | TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
 | TDARipserer.jl | `dca4083` | Reuso de vetores de faces e ranks em volumes de bytes |
