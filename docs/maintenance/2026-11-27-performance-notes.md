@@ -1469,6 +1469,28 @@ Com o limite sugerido de heap em 425 MiB, o coletor de lixo consumiu 81,5% do te
 
 Passaram 97 verificações focadas em Julia 1.12.5 com checagem de limites. Os ensaios rodaram um escopo por vez, com swap desativado, pico de 524,2 MiB e zero OOM. A instalação isolada do giotto-tda teve pico de 755,5 MiB sob as mesmas restrições. [Amostras, receitas e verificações](2026-12-01-mapper-grid-interval-bins-results.jsonl)
 
+## 1 de dezembro — Vetores de membros apenas para células ocupadas no Mapper 2D
+
+O commit `32af2d2` deixa vazias as posições das células sem membros na grade temporária. O caminho de uma passada cria um vetor na primeira ocorrência de cada célula. Os caminhos com contagem prévia alocam diretamente no tamanho final apenas quando o total é positivo. A compactação preserva a ordem das células, a ordem dos índices e a independência dos vetores devolvidos.
+
+| Entrada | Células ocupadas / possíveis | Julia anterior | Julia atual | Redução de alocação por chamada | KeplerMapper | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mapper 2D completo, 1.048.576 pontos | 1.534 / 262.144 | 40,32 ms | 37,20 ms | 8,352 MB | — | 0,901–0,960 |
+| Cobertura diagonal, 2.097.152 pontos | 1.534 / 262.144 | 57,56 ms | 54,22 ms | 8,352 MB | — | 0,921–0,960 |
+| Cobertura uniforme, 1.048.576 pontos | 16.384 / 16.384 | 28,37 ms | 28,53 ms | 0,000 MB | — | 0,991–1,018 |
+| Cobertura diagonal com cache, 262.144 pontos | 574 / 36.864 | 4,97 ms | 4,57 ms | 1,166 MB | — | 0,918–0,921 |
+| Cobertura diagonal em uma passada, 98.304 pontos | 382 / 16.384 | 1,62 ms | 1,52 ms | 0,515 MB | — | 0,927–0,941 |
+| Cobertura uniforme em uma passada, 98.304 pontos | 16.379 / 16.384 | 3,12 ms | 3,04 ms | 0,000 MB | — | 0,959–0,974 |
+| Cobertura diagonal com limites do KeplerMapper, 262.144 pontos | 142 / 2.304 | 3,86 ms | 3,68 ms | 0,070 MB | 1.950,64 ms | 0,949–0,960 |
+
+O Mapper completo usou refinador trivial e nervo de Jaccard. As duas versões Julia devolveram listas de membros idênticas e o mesmo grafo, onde medido. No controle externo, as implementações receberam a mesma lente e os mesmos limites já ajustados. O KeplerMapper 2.1.0 devolveu o mesmo hash das listas, incluindo a ordem das células. O controle compara as rotinas de cobertura isolada. O KeplerMapper devolve linhas da lente com seus IDs e o TDAmapper devolve vetores de IDs. [Implementação de Cover no KeplerMapper](https://kepler-mapper.scikit-tda.org/en/latest/_modules/kmapper/cover.html)
+
+Os tempos são medianas das medianas de seis blocos pareados de pelo menos 3,4 s por versão em um núcleo. O intervalo de confiança reamostra os pares de blocos. Na entrada de 2.097.152 pontos, os bytes alocados por chamada caíram de 39,91 para 31,56 MB. No Mapper completo, a alocação caiu de 35,98 para 27,63 MB. Os dados brutos também registram o tempo no coletor de lixo e os percentis 90.
+
+Um piloto separado de construção de espaços em MetricSpaces comparou a conversão direta para vetores estáticos à implementação atual. Para 1.048.576 tuplas, as duas medições de referência ficaram entre 60,90 e 71,54 ms. A variante direta fez 3,95 ms e alocou 16,78 MB ante 134,22 MB. As saídas tinham o mesmo tipo e os mesmos pontos. Os lotes do piloto duraram pelo menos 1,5 s. O código integrado nesta rodada está no TDAmapper.
+
+Passaram 103 verificações focadas em Julia 1.12.5 com checagem de limites. Os ensaios rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico de 569,9 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-mapper-occupied-grid-cells-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1478,6 +1500,7 @@ Passaram 97 verificações focadas em Julia 1.12.5 com checagem de limites. Os e
 | TDAmapper.jl | `bf2e06c` | Ajuste de intervalos em 2D com menos cópias da lente |
 | TDAmapper.jl | `eebeb1f` | Reuso de incidências em blocos nas coberturas ordenadas |
 | TDAmapper.jl | `6ba925f` | Tabelas compactas para localizar intervalos em coberturas 2D |
+| TDAmapper.jl | `32af2d2` | Alocação dos vetores só nas células ocupadas do Mapper 2D |
 | TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
