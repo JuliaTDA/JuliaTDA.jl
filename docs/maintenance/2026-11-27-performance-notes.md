@@ -1228,6 +1228,23 @@ No elipsoide, o coletor respondeu por 110,4 ms de mediana na revisão atual. Sub
 
 Todas as execuções usaram teto de 1 GiB e swap desativado. O cgroup encerrou o primeiro piloto de múltiplas variantes. Cada variante foi medida em um processo próprio na repetição. Os ensaios oficiais e os testes chegaram a 556,9 MiB de pico, com zero eventos de OOM. [Amostras, scripts, hashes e picos por processo](2026-12-01-rips-triangular-distances-results.jsonl)
 
+## H₀ euclidiano a partir das coordenadas
+
+O commit `47530a7` usa Prim sobre distâncias ponto a ponto em `ripserer(pontos; alg=:reduced_rips, dim_max=0)`. O cálculo tem memória linear no número de pontos para uma dimensão fixa. A varredura inclui a escolha canônica do símplice nos empates e calcula o raio automático durante as mesmas leituras. O H₀ passou a aceitar de 1 a 16 coordenadas. Em 2D e 3D, limiares finitos explícitos continuam usando o KD-tree.
+
+| Entrada | Julia anterior | Julia ponto a ponto | SciPy 1.17.1 | fastcluster 1.3.0 | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Elipsoide 4D Float64, 4.096 pontos | 177,62 ms (denso) | 20,41 ms | 68,39 ms | 22,68 ms | 0,122–0,127 |
+| Esfera S³ Float32, 6.144 pontos | 205,60 ms (denso) | 47,03 ms | 173,26 ms | 50,62 ms | 0,236–0,237 |
+| Nuvem 3D Float64, 8.192 pontos, raio automático | 1054,21 ms (reduced Rips) | 90,46 ms | — | — | 0,084–0,087 |
+| Nuvem 4D Float64, 12.288 pontos | — | 259,38 ms | 752,18 ms | 200,95 ms | — |
+
+Cada sequência de medição partiu de coordenadas residentes e usou seis blocos por execução. Os pares Julia alternaram a ordem, com intervalo de confiança calculado por bootstrap das razões pareadas dos tempos médios dos blocos. O bloco Julia mais curto durou 3,401 s. A tabela usa limiar infinito quando o raio automático não está indicado. O SciPy usa `pdist` com single linkage sobre distâncias condensadas. O fastcluster usa `linkage_vector` com single linkage euclidiano. Ambos incluem a conversão em intervalos H₀. [Implementação do SciPy](https://raw.githubusercontent.com/scipy/scipy/v1.17.1/scipy/cluster/_hierarchy.pyx) · [Implementação do fastcluster](https://raw.githubusercontent.com/fastcluster/fastcluster/v1.3.0/src/fastcluster.cpp)
+
+Os 30.720 intervalos coincidiram bit a bit com a referência Julia do grafo de vizinhança relativa usando as mesmas distâncias ponto a ponto, incluindo os símplices de nascimento e morte e o limiar. As contagens dos pares externos coincidiram e os extremos ficaram dentro da tolerância de 2 × 10⁻¹². O caminho denso usa o produto de Gram, com arredondamento próprio. A suíte de reduced Rips passou 319 verificações em Julia 1.12.5 e 319 em Julia 1.10.10 com checagem de limites.
+
+No elipsoide de 4.096 pontos, as alocações gerenciadas caíram de 136,25 para 1,84 MB por chamada. Na esfera, caíram de 153,21 para 2,57 MB. O pico isolado na primeira chamada da esfera, incluindo a inicialização, foi de 481,0 MiB no modo denso e 316,4 MiB no modo ponto a ponto. Na nuvem de 12.288 pontos, a matriz densa Float64 sozinha exigiria 1,125 GiB. Os testes e ensaios rodaram em um núcleo, um processo por vez, com teto de 1 GiB e swap desativado. O pico geral foi de 690,3 MiB, com zero eventos de OOM. [Amostras, receitas e picos por processo](2026-12-01-rips-pointwise-h0-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
