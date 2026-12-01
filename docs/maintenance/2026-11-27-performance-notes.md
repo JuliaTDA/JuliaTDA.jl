@@ -1800,10 +1800,28 @@ Os grafos maiores usam quatro e oito cópias disjuntas do mesmo grafo geométric
 
 Passaram 863 verificações em Julia 1.12.5 e 863 em Julia 1.10.10, incluindo 680 comparações com a revisão anterior e com a função de Hilbert em cada versão. Os ensaios rodaram em série com limite de 1 GiB, swap desativado e pico de 468,2 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h0-merge-histories-results.jsonl)
 
+## 1 de dezembro — Fusões entre componentes consecutivas no Betti bigraduado de H₀
+
+O commit `7362902` guarda os pares de componentes antigas que uma fusão horizontal reúne. Os pares formam uma base do núcleo do mapa horizontal. Projetá-los nas componentes da posição à esquerda dá arestas de um grafo de incidência. Cada união redundante nesse grafo acrescenta uma unidade a β₂. Uma componente conserva um representante de menor escala, inclusive quando o caminho passa por um vértice recém-ativado. Isso permite usar compressão de caminhos e dispensa consultar rótulos históricos de todos os vértices a cada fusão.
+
+| Grafo | Símplices | Grade (posições com eventos) | Julia `4be5e5e` | Julia atual | multipers 2.6.1 + mpfree | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8.192 vértices, grade inicial | 38.175 | 28 × 24 (28 × 23) | 29,91 ms | 8,79 ms | 73,12 ms | 3,05 MB → 2,99 MB | 0,2869–0,3323 |
+| 8.192 vértices, grade fina | 38.175 | 109 × 70 (109 × 69) | 206,24 ms | 17,03 ms | 77,52 ms | 3,40 MB → 3,33 MB | 0,0808–0,0842 |
+| 32.768 vértices, nuvem independente | 153.787 | 192 × 128 (192 × 127) | 3.000,03 ms | 136,00 ms | 357,82 ms | 13,33 MB → 13,07 MB | 0,0453–0,0462 |
+| 65.536 vértices, oito cópias | 305.400 | 109 × 70 (28 × 23) | 220,39 ms | 104,06 ms | 735,17 ms | 24,50 MB → 23,98 MB | 0,4642–0,4796 |
+
+Os graus das duas grades finas foram amostrados diretamente das coordenadas. O controle com 65.536 vértices usa oito cópias disjuntas do grafo da grade inicial e espaça seus graus. Cada mediana usa seis blocos de pelo menos 3,6 s, em um núcleo, a partir da bifiltração já montada. O adaptador do mpfree calcula a resolução livre mínima completa e conta seus geradores por grau. As três tabelas em F₂ coincidiram em cada entrada. [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+
+A varredura ainda percorre os eventos visíveis para cada nível ocupado. O algoritmo log-linear de Morozov e Scoccola usa dendrogramas dinâmicos para calcular as tabelas esparsas de grafos bifiltrados e oferece uma referência para as grades com muitos níveis ocupados. [Artigo do SoCG](https://doi.org/10.4230/LIPIcs.SoCG.2025.69)
+
+Passaram 864 verificações em Julia 1.12.5 e 864 em Julia 1.10.10, incluindo 680 verificações contra a revisão anterior e a função de Hilbert em cada versão. Os ensaios rodaram em série com teto de 1 GiB, swap desativado e pico de 376,2 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h0-kernel-links-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MultiparameterPersistence (JuliaTDA.jl) | `7362902` | Núcleo de Koszul de H₀ pelas fusões entre componentes consecutivas |
 | MultiparameterPersistence (JuliaTDA.jl) | `5b61683` | Histórico de uniões e poda de posições vazias no Betti bigraduado de H₀ |
 | MultiparameterPersistence (JuliaTDA.jl) | `988ef79` | Montagem direta das cadeias na varredura de ciclos livres |
 | MetricSpaces.jl | `dcb7030` | Ordem espacial nas consultas e nos caminhos para origens selecionadas |
