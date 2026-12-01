@@ -1193,10 +1193,28 @@ Os extremos dos 12.288 intervalos coincidiram exatamente entre os três programa
 
 Passaram 194 verificações focadas em Julia 1.12.5 e 194 em Julia 1.10.10, com checagem de limites. Os grupos rodaram um por vez, com teto de 1 GiB e swap desativado. O pico foi de 692,7 MiB, com zero eventos de OOM. [Amostras, scripts, hashes e verificações](2026-12-01-rips-dense-h0-results.jsonl)
 
+## Menos cópias e passadas na preparação de Rips
+
+O commit `df31149` reaproveita a matriz de distâncias recém-alocada para nuvens euclidianas densas em Float32 e Float64. Matrizes fornecidas diretamente continuam com uma cópia própria. Se a entrada densa já está pronta, tem pelo menos 4.096 vértices, diagonal zero e limiar automático, a cópia acumula os máximos das colunas para calcular o raio na mesma passagem. As verificações da matriz mantêm a ordem de erros anterior.
+
+| Entrada e operação | Julia anterior | Julia atual | SciPy 1.17.1 | Ripser 1.2.1, H₀ isolado | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Matriz Float32, 6.144 vértices, preparação com raio automático | 162,01 ms | 149,23 ms | — | — | 0,916–0,926 |
+| Matriz Float32, 4.096 vértices, preparação com raio automático | 120,05 ms | 115,09 ms | — | — | 0,955–0,965 |
+| Esfera S³ Float32, 6.144 pontos até H₀ | 589,10 ms | 431,96 ms | 175,06 ms | 5.150,84 ms | 0,721–0,744 |
+| Elipsoide Float64, 4.096 pontos até H₀ | 421,24 ms | 269,56 ms | 69,00 ms | — | 0,629–0,647 |
+
+A chamada Julia para nuvens parte das coordenadas residentes e calcula H₀ até limiar infinito. O SciPy calcula distâncias condensadas com `pdist`, aplica single linkage e converte as alturas em intervalos. O Ripser calcula suas distâncias nativas em Float32 a partir das mesmas coordenadas. O adaptador pula a preparação de H₁. As versões Julia alternaram em seis blocos de ao menos 3,408 s em um núcleo lógico, com um trabalhador de BLAS. O IC usa bootstrap pareado das razões de tempo médio dos blocos. [Distâncias no SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.pdist.html) · [Código do Ripser](https://github.com/Ripser/ripser/tree/v1.2.1)
+
+As matrizes e os raios do ensaio de preparação coincidiram bit a bit, assim como os extremos ordenados e os IDs dos símplices dos 10.240 intervalos das nuvens nas duas versões Julia. Os extremos dos pares externos diferiram em até 7.06e-06 em Float32 e 3.99e-14 em Float64, com as mesmas contagens. Na esfera, as alocações gerenciadas por chamada passaram de 304,21 para 153,21 MB. No elipsoide, foram de 270,47 para 136,25 MB. No ensaio com limiar explícito em matriz pronta, fundir a validação de simetria e a cópia passou de 149,90 ms para 221,23 ms no piloto. Essa variante ficou experimental.
+
+Em processos separados para a esfera, o pico do grupo passou de 629,4 para 492,5 MiB, incluindo importação e aquecimento. Passaram 154 verificações da suíte de Rips em cada versão Julia, 1.12.5 e 1.10.10, e 58 verificações adicionais dos grafos de raio em Julia 1.12.5. O controle de matriz de precisão mista passou 4 verificações. A suíte manteve as 2 falhas esperadas. Todos os grupos foram executados um por vez com teto de 1 GiB e swap desativado. O pico da rodada foi de 654,2 MiB, com zero eventos de OOM. [Amostras, receitas, hashes e verificações](2026-12-01-rips-owned-distances-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `df31149` | Reuso de distâncias calculadas e raio na cópia de Rips |
 | TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
 | TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
