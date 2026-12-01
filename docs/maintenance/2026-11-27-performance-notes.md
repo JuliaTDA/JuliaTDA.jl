@@ -1176,10 +1176,28 @@ Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. As revisões 
 
 Na série exploratória de três blocos de processos novos, em Bonsai, o tempo completo passou de 14,019 para 13,181 s em Julia e foi 0,478 s no FlashCubical. As cópias Julia partiram sem imagem nativa correspondente e o JIT da chamada ocupou 9,630 e 8,750 s, respectivamente. A primeira versão dos registros compactos gastou 14,664 s no JIT. A revisão final usa uma barreira de inferência para compilar a redução da largura de índice escolhida em tempo de execução. A comparação com a imagem nativa previamente construída ficou pendente. A tentativa de reconstruir o cache integral atingiu o teto de 1 GiB e foi encerrada pelo cgroup. Os grupos de cálculo e testes rodaram um por vez, com o mesmo teto, swap desativado e zero eventos de OOM. O maior pico desses grupos foi de 622,6 MiB. [Amostras, receitas e verificações](2026-12-01-cubical-native-byte-records-results.jsonl)
 
+## Florestas de H₀ em matrizes densas de Rips
+
+O commit `ab49891` mantém o algoritmo de Prim e constrói cada símplice quando a aresta entra na floresta. O caminho geral guarda o vértice pai e o grau de cada candidato. Em matrizes Float32 a partir de 128 vértices, quando o índice da aresta cabe em 32 bits, uma chave de 64 bits combina o grau e o índice invertido. A varredura contígua permite usar SIMD. Desempatar pelo índice invertido preserva a floresta de Kruskal e a ordem das fusões.
+
+| Matriz e limiar | Floresta Julia anterior → atual | Chamada pública Julia anterior → atual | Ripser 1.2.1, H₀ isolado | SciPy 1.17.1, single linkage |
+| --- | ---: | ---: | ---: | ---: |
+| Esfera S³, 6.144 vértices, Float32, limiar infinito | 80,08 ms → 27,36 ms | 251,35 ms → 199,09 ms | 4.872,69 ms | 140,82 ms |
+| Três grupos com empates, 6.144 vértices, Float32, limiar 1,125 | 60,15 ms → 27,64 ms | 231,84 ms → 198,94 ms | 359,36 ms | 128,24 ms |
+
+As medições usaram seis blocos alternados em Julia, num único núcleo lógico. O menor lote Julia durou 3,401 s. A chamada pública recebe a matriz já carregada e inclui validação, cópia e metadados dos intervalos. Os IC de 95% das razões pareadas foram 0,360–0,362 e 0,471–0,475 na floresta, e 0,778–0,793 e 0,853–0,859 na chamada completa, respectivamente. No controle Float64 com 4.096 vértices e empates, a chamada pública passou de 190,17 ms para 183,57 ms, com IC 0,955–0,970.
+
+O Ripser recebeu distâncias triangulares em Float32. O adaptador removeu a preparação de colunas de H₁, que a versão 1.2.1 também executa em `dim_max=0`. Sem essa alteração, o Ripser levou 887,71 ms no caso dos três grupos, com os mesmos intervalos, em três blocos. O SciPy recebeu as mesmas distâncias em formato condensado Float64 e transformou as alturas da árvore em intervalos de H₀. [Código do Ripser 1.2.1](https://github.com/Ripser/ripser/tree/v1.2.1) · [Single linkage no SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.cluster.hierarchy.linkage.html)
+
+Os extremos dos 12.288 intervalos coincidiram exatamente entre os três programas. As versões Julia também preservaram a ordem dos intervalos e os IDs dos símplices. Na esfera, a versão atual ainda alocou 152,72 MB na chamada pública e teve 112,64 ms de coleta de lixo por chamada na mediana. A matriz copiada ocupa 150,99 MB.
+
+Passaram 194 verificações focadas em Julia 1.12.5 e 194 em Julia 1.10.10, com checagem de limites. Os grupos rodaram um por vez, com teto de 1 GiB e swap desativado. O pico foi de 692,7 MiB, com zero eventos de OOM. [Amostras, scripts, hashes e verificações](2026-12-01-rips-dense-h0-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `ab49891` | Florestas de H₀ em matrizes densas de Rips |
 | TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
 | TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
 | TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
