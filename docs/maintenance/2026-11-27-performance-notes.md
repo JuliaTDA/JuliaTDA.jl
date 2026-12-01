@@ -1546,6 +1546,24 @@ No piloto na grade de 65.536 pontos, consultar ponto a ponto e preparar as coord
 
 Passaram 147 verificações com NearestNeighbors 0.4.29 e 147 com 0.4.20, incluindo limiares exatos e seus floats vizinhos. A suíte de filtrações teve 178 testes aprovados e duas expectativas já marcadas como quebradas. Os escopos de teste e benchmark rodaram um por vez, com teto de 1 GiB, swap desativado, pico de 528,8 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-rips-paired-radius-csc-results.jsonl)
 
+## 1 de dezembro — Caixas delimitadoras ajustadas para Rips por raio em 5–16 dimensões
+
+O commit `36c288a` reutiliza as caixas ajustadas que já serviam ao cálculo euclidiano de H₀. Em nuvens esparsas a partir de 2.048 pontos, a travessia elimina pares de caixas e aplica um segundo limite entre o ponto e a outra folha. Cada par candidato passa pela mesma avaliação do peso e pelo limiar inclusivo antes de montar a CSC. A amostra de densidade seleciona a consulta ponto a ponto para nuvens com vizinhanças grandes.
+
+| Entrada | Arestas | Julia anterior | Julia atual | Alocação por chamada | SciPy por pares | SciPy distância esparsa | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Nuvem 8D, 8.192 pontos | 25.810 | 54,15 ms | 22,13 ms | 10,13 → 5,31 MB | 90,92 ms | — | 0,404–0,417 |
+| Nuvem 8D, 32.768 pontos | 74.610 | 286,07 ms | 149,06 ms | 36,70 → 19,14 MB | 833,51 ms | — | 0,517–0,523 |
+| Nuvem 12D em Float32, 12.288 pontos | 102.377 | 532,29 ms | 158,19 ms | 26,28 → 10,65 MB | — | — | 0,289–0,300 |
+| Nuvem 16D, 8.192 pontos | 10.580 | 218,02 ms | 122,76 ms | 11,98 → 7,32 MB | 133,60 ms | 273,29 ms | 0,557–0,566 |
+| Controle de maior densidade em 8D, 2.048 pontos | 286.907 | 56,58 ms | 57,76 ms | 72,77 → 72,78 MB | — | — | 0,989–1,041 |
+
+Cada versão Julia rodou seis blocos pareados de pelo menos 3,4 s em um núcleo. As duas revisões produziram as mesmas colunas, índices e pesos bit a bit em todas as chamadas. As referências do SciPy 1.17.1 incluem construir a árvore e a CSC ponderada. As arestas externas também coincidiram e a maior diferença absoluta nos pesos foi 2.22e-16. [Consulta por pares](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.query_pairs.html) · [Matriz esparsa de distâncias](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.sparse_distance_matrix.html)
+
+Na investigação da busca 8D, consultas com pontos estáticos reduziram o tempo do grafo de 50,03 para 37,55 ms com a árvore residente. A travessia de caixas com limite adicional entre ponto e folha passou a 20,24 ms nesse piloto. Na nuvem de 12.288 pontos em 12D, essa variante caiu de 489,93 para 152,12 ms. A série principal começa pelas coordenadas residentes e inclui construir a árvore.
+
+Passaram 221 verificações com NearestNeighbors 0.4.29, 221 com 0.4.20 e 413 verificações da suíte de Rips reduzido, incluindo os testes de H₀ que usam as mesmas caixas. Os escopos rodaram um por vez com teto de 1 GiB, swap desativado, pico de 488,3 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-rips-tight-radius-bounds-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1641,6 +1659,7 @@ Passaram 147 verificações com NearestNeighbors 0.4.29 e 147 com 0.4.20, inclui
 | MetricSpaces.jl | `2049a7c` | Cópia contígua das coordenadas para matrizes |
 | TDARipserer.jl | `629c0e0` | Cópia contígua das coordenadas das filtrações |
 | TDARipserer.jl | `f3c2bc8` | KD-tree em pares e CSC direta para Rips por raio |
+| TDARipserer.jl | `36c288a` | Caixas delimitadoras ajustadas para Rips por raio em dimensões maiores |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
 | TDAmapper.jl | `3475000`, `6f883a5` | DBSCAN em grade e nervo por uma passada de incidências |
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
