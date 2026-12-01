@@ -1847,10 +1847,27 @@ No piloto de 32.768 vértices a partir dos graus já ordenados por coordenada, g
 
 Passaram 4.067 verificações em Julia 1.12.5 e 4.067 em Julia 1.10.10, incluindo as comparações da floresta em 1.600 grafos aleatórios. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 385,1 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h0-packed-forest-results.jsonl)
 
+## 1 de dezembro — Ciclos fundamentais no Betti bigraduado de H₁
+
+O commit `939d86f` constrói uma floresta geradora em ordem de escala a cada nível. Uma aresta que une duas componentes inverte o caminho até a raiz da árvore menor e conecta as duas árvores. Quando os extremos já estão conectados, a aresta com o caminho único na floresta dá um ciclo fundamental cujo maior índice é o da nova aresta. A varredura incorpora as cofaces antes de decidir quais ciclos materializar. Se a maior aresta já é pivô de uma fronteira, os representantes anteriores bastam para gerar o quociente e esse pivô de fronteira permanece ativo no restante do nível. [Ciclos fundamentais em grafos](https://doi.org/10.1145/363219.363232)
+
+| Entrada | Grau | Símplices | Grade | Julia `86f0a30` | Julia atual | multipers 2.6.1 + mpfree | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Anel de 384 pontos | H1 | 45.410 | 29 × 24 | 26,14 ms | 24,57 ms | 46,82 ms | 15,01 MB → 12,50 MB | 0,6948–0,9848 |
+| Anel de 704 pontos | H1 | 183.125 | 41 × 36 | 197,01 ms | 201,33 ms | 254,69 ms | 79,81 MB → 70,56 MB | 0,9864–1,0769 |
+| Anel independente, 960 pontos | H1 | 251.120 | 53 × 47 | 427,74 ms | 413,01 ms | 362,80 ms | 176,38 MB → 156,14 MB | 0,8967–0,9877 |
+
+Todos os braços partiram da bifiltração já montada. Cada mediana usou seis blocos de pelo menos 3,6 s em um núcleo, com ordem alternada entre as revisões Julia. O adaptador do mpfree calcula a resolução livre mínima completa e conta seus geradores por posição da grade. As três tabelas em F₂ coincidiram em todas as entradas. [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+
+No piloto do anel de 183.125 símplices, materializar todos os ciclos fundamentais deu pouco ganho de latência. Consultar os pivôs de fronteira antes de materializá-los reduziu a alocação de 78,31 para 69,06 MB. O piloto que também guardava as relações de contração em um vetor contínuo aumentou o tempo desse anel e ficou fora da implementação. As medições dos pilotos fazem parte do registro bruto.
+
+Passaram 867 verificações em Julia 1.12.5 e 867 em Julia 1.10.10, incluindo 680 verificações diferenciais e contra a função de Hilbert em cada versão. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 333,3 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h1-fundamental-cycles-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MultiparameterPersistence (JuliaTDA.jl) | `939d86f` | Base de ciclos fundamentais no Betti bigraduado de H₁ |
 | MultiparameterPersistence (JuliaTDA.jl) | `5d8db8d` | Chaves compactas e índices de 32 bits na floresta de H₀ |
 | MultiparameterPersistence (JuliaTDA.jl) | `fb467bd` | Floresta dinâmica para o Betti bigraduado de H₀ em grades altas |
 | MultiparameterPersistence (JuliaTDA.jl) | `7362902` | Núcleo de Koszul de H₀ pelas fusões entre componentes consecutivas |
