@@ -1161,10 +1161,26 @@ O GUDHI avaliou a densidade nos vértices em grupos de 4.096 intervalos e fez a 
 
 Passaram 309 verificações de imagens, incluindo 240 comparações aleatórias, em Julia 1.12.5 e 309 em Julia 1.10.10, com checagem de limites. O vetorizador MLJ passou 176 verificações em Julia 1.12.5. Os grupos rodaram um por vez, com teto de 1 GiB, swap desativado e zero eventos de OOM. O pico medido foi de 591,8 MiB. [Amostras, receitas e verificações](2026-12-01-persistence-image-single-column-results.jsonl)
 
+## Registros compactos em volumes UInt8 nativos
+
+O commit `7aa7c12` estende a ordenação estável por duração e os registros compactos de H₀, H₁ e H₂ aos volumes que já chegam em UInt8. Os registros carregam índices de células e graus exatos. Quando as coordenadas cabem em dez bits por eixo, o intervalo guarda as duas localizações em uma palavra e reconstrói as células com os graus UInt8 originais.
+
+| Entrada | Intervalos | Julia anterior | Julia atual | FlashCubical 0.1.0 | Alocações Julia por chamada | IC 95% Julia atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bonsai 128³ | 48.222 | 0,480 s | 0,375 s | 0,405 s | 135,62 → 104,18 MB | 0,790–0,817 |
+| Ruído uniforme 96³ | 319.089 | 0,505 s | 0,376 s | 0,585 s | 154,07 → 118,45 MB | 0,819–0,828 |
+
+Os tempos medem H₀–H₂ sobre F₂ a partir dos volumes UInt8 já carregados. O FlashCubical converte para Float64 na sua API. Os seis blocos Julia alternaram a ordem das revisões no mesmo processo. O FlashCubical rodou aquecido num processo separado. As assinaturas dos diagramas coincidiram na rodada que mediu o FlashCubical e na confirmação da revisão Julia final. Todas as medições usaram um núcleo lógico e o menor lote durou 3,485 s. O IC usa bootstrap pareado da mediana das razões entre os tempos médios dos blocos. No piloto, compactar os registros sem compactar as localizações aumentou as alocações no ruído de 154,07 para 184,82 MB. [Algoritmo do FlashCubical](https://arxiv.org/abs/2606.04801)
+
+Os extremos dos 367.311 intervalos coincidiram com o FlashCubical. As revisões Julia também preservaram a ordem, as localizações e os graus das células. Passaram 493 verificações focadas em Julia 1.12.5 e 493 em Julia 1.10.10, com checagem de limites na primeira implementação compacta. Após inserir a barreira de inferência, passaram outras 73 verificações direcionadas em cada versão.
+
+Na série exploratória de três blocos de processos novos, em Bonsai, o tempo completo passou de 14,019 para 13,181 s em Julia e foi 0,478 s no FlashCubical. As cópias Julia partiram sem imagem nativa correspondente e o JIT da chamada ocupou 9,630 e 8,750 s, respectivamente. A primeira versão dos registros compactos gastou 14,664 s no JIT. A revisão final usa uma barreira de inferência para compilar a redução da largura de índice escolhida em tempo de execução. A comparação com a imagem nativa previamente construída ficou pendente. A tentativa de reconstruir o cache integral atingiu o teto de 1 GiB e foi encerrada pelo cgroup. Os grupos de cálculo e testes rodaram um por vez, com o mesmo teto, swap desativado e zero eventos de OOM. O maior pico desses grupos foi de 622,6 MiB. [Amostras, receitas e verificações](2026-12-01-cubical-native-byte-records-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| TDARipserer.jl | `7aa7c12` | Registros e localizações compactos em volumes UInt8 nativos |
 | TDAPersistenceDiagrams.jl | `d2d13d0` | Avaliação gaussiana em imagens de persistência com uma coluna |
 | TDARipserer.jl | `2f61b2a` | Reserva da tabela de faces de Alpha de 4D a 6D |
 | TDARipserer.jl | `a53c929` | Contagem estável de contatos em florestas cúbicas |
