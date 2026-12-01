@@ -1509,6 +1509,24 @@ Os tempos são medianas das medianas de seis blocos pareados de pelo menos 3,4 s
 
 Rodaram 304 testes do MetricSpaces, 10 verificações da Aqua, 17 controles de compatibilidade do construtor e 103 testes focados do TDAmapper em Julia 1.12.5. O Julia 1.10.10 passou em 36 testes de tipos e de compatibilidade do construtor. O commit `4d3b217` ajusta apenas a asserção de entrada vazia. O erro de entrada vazia coincide com a revisão anterior em cada versão do Julia. O primeiro escopo de testes atingiu 1 GiB e concluiu a Aqua antes de parar na importação da dependência opcional de testes. A suíte de execução foi repetida separadamente com as dependências de testes no ambiente. Os benchmarks rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico de 583,1 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-metricspaces-static-point-input-results.jsonl)
 
+## 1 de dezembro — Cópia contígua de coordenadas para matrizes
+
+Os commits `2049a7c` no MetricSpaces e `629c0e0` no TDARipserer copiam os vetores estáticos Float32 e Float64 em sequência para uma matriz independente. As séries de cópia usaram os commits `58d9728` e `7a4fa40`, com tipos de coordenadas concretos. Os commits seguintes preservam também o comportamento anterior para tipos de coordenadas que são uniões. O MetricSpaces usa o mesmo caminho ao preparar as coordenadas de referência para a matriz de distâncias e o Mapper o usa ao materializar a entrada do refinador KMeans.
+
+| Operação | Julia anterior | Julia atual | Alocação por chamada | Comparação externa | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Matriz de 1.048.576 pontos 2D, MetricSpaces | 8,00 ms | 4,30 ms | 16,777 → 16,777 MB | NumPy 2.4.6, 0,62 ms | 0,538–0,541 |
+| Matriz de 1.048.576 pontos 2D, TDARipserer | 5,50 ms | 4,33 ms | 16,777 → 16,777 MB | NumPy 2.4.6, 0,62 ms | 0,778–0,803 |
+| Matriz de 262.144 pontos Float32 em 12D, MetricSpaces | 4,01 ms | 3,14 ms | 12,583 → 12,583 MB | — | 0,779–0,785 |
+| Refinador KMeans do Mapper, 262.144 pontos | 7,23 ms | 6,50 ms | 23,070 → 23,070 MB | — | 0,625–1,168 |
+| Filtração de Rips por raio em grade de 65.536 pontos | 42,93 ms | 42,62 ms | 52,482 → 52,482 MB | SciPy 1.17.1, 26,30 ms | 0,971–1,013 |
+
+Os ensaios usaram seis pares de blocos de pelo menos 3,4 s por versão em um núcleo. Os tempos da tabela são medianas das medianas dos blocos. As duas revisões Julia produziram matrizes, rótulos e pesos idênticos. A comparação da cópia no NumPy usa coordenadas residentes contíguas, com pontos em linhas em Python e em colunas em Julia. A filtração em Julia e a consulta por raio seguida de CSC ponderada do SciPy retornaram as mesmas 130.560 arestas com os mesmos pesos. [Cópia no NumPy](https://numpy.org/doc/stable/reference/generated/numpy.copy.html) · [Consulta por raio do SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.query_pairs.html)
+
+No piloto das matrizes de distâncias, algumas variantes de aritmética alteraram o último bit e uma variante por blocos falhou no controle da diagonal. A ordem por colunas ajudou o caso Float32 em 64 dimensões com o resultado pré-alocado. No caso Float64 em 64 dimensões, a mesma alteração passou de 19,69 para 86,59 ms. A mudança integrada atua na cópia das coordenadas.
+
+Passaram 313 testes do MetricSpaces, 103 do TDAmapper e 178 testes de filtrações do TDARipserer. A suíte de Rips também registrou 2 testes já marcados como quebrados. O teste isolado de cópia e de tipos de coordenada passou em 36 verificações no Julia 1.12.5 e 36 no Julia 1.10.10. Os benchmarks finais rodaram um escopo por vez, com teto de 1 GiB, swap desativado, pico de 554,3 MiB e zero OOM. [Amostras, receitas e verificações](2026-12-01-contiguous-point-matrix-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
@@ -1601,6 +1619,8 @@ Rodaram 304 testes do MetricSpaces, 10 verificações da Aqua, 17 controles de c
 | MetricSpaces.jl | `254fc5b`, `02300ee` | Matrizes por coluna e consultas indexadas em ordem espacial |
 | MetricSpaces.jl | `07796a5`, `992eb21` | Máscaras compactas no CUDA e descoberta antecipada da paleta de bytes |
 | MetricSpaces.jl | `4112b0a` | Conversão direta de listas de pontos em vetores estáticos |
+| MetricSpaces.jl | `2049a7c` | Cópia contígua das coordenadas para matrizes |
+| TDARipserer.jl | `629c0e0` | Cópia contígua das coordenadas das filtrações |
 | TDAmapper.jl | `33320ec`, `fcf0014` | Nervos por incidências, coberturas indexadas e DBSCAN |
 | TDAmapper.jl | `3475000`, `6f883a5` | DBSCAN em grade e nervo por uma passada de incidências |
 | ToMATo.jl | `0667953`, `2e45ea9`, `071bcb5`, `07f316a`, `2f2373d`, `c306493`, `c5c7398` | Grafos de raio, densidade compartilhada, cortes preparados e preparação direta com adjacência compacta |
