@@ -1785,10 +1785,26 @@ No piloto de 320.000 símplices, a montagem das cadeias passou de 28,0 para 15,3
 
 Passaram 860 verificações em Julia 1.12.5 e 860 em Julia 1.10.10, incluindo 680 verificações contra a revisão anterior e a função de Hilbert em cada versão. Os escopos rodaram em série com teto de 1 GiB, swap desativado e pico de 334,4 MiB, sem OOM. [Amostras, códigos e verificações](2026-12-01-bigraded-free-cycle-buckets-results.jsonl)
 
+## 1 de dezembro — Histórico de uniões no Betti bigraduado de H₀
+
+O commit `5b61683` conserva dois históricos de conectividade, um para o nível atual e outro para o anterior. Cada vértice registra no máximo uma mudança de pai por nível e a escala em que o vínculo surgiu. O armazenamento dos históricos cresce linearmente com o número de vértices. A varredura pula posições de eixo sem eventos e devolve zeros nessas linhas ou colunas. Quando há uma fusão na direção horizontal do nível anterior, o histórico fornece os representantes das componentes para calcular o posto do mapa de Koszul. [União e busca persistentes](https://www.cs.cmu.edu/~sleator/papers/making-data-structures-persistent.pdf)
+
+| Grafo | Símplices | Grade | Julia `1497bab` | Julia atual | multipers 2.6.1 + mpfree | Alocação Julia por chamada | IC 95% atual/anterior |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8.192 vértices | 38.175 | 28 × 24 | 36,56 ms | 28,48 ms | 71,16 ms | 6,40 MB → 3,05 MB | 0,7539–0,7863 |
+| 8.192 vértices, grade refinada | 38.175 | 109 × 70 | 244,49 ms | 29,41 ms | 71,09 ms | 17,36 MB → 3,39 MB | 0,1187–0,1228 |
+| 32.768 vértices | 152.700 | 82 × 47 | 571,30 ms | 109,74 ms | 331,44 ms | 53,94 MB → 12,26 MB | 0,1882–0,1931 |
+| 65.536 vértices | 305.400 | 109 × 70 | 1.555,00 ms | 213,13 ms | 690,29 ms | 136,19 MB → 24,50 MB | 0,1351–0,1391 |
+
+Os grafos maiores usam quatro e oito cópias disjuntas do mesmo grafo geométrico, com graus reescalados para espaçar os eventos. O caso refinado usa os mesmos 8.192 vértices e isola o efeito de acrescentar posições vazias à grade. As medianas vêm de seis blocos de pelo menos 3,6 s em um núcleo. O tempo cobre o cálculo a partir da bifiltração já montada. O mpfree calcula a resolução livre mínima completa e o adaptador conta os geradores por grau para produzir as três tabelas. Em cada caso, os hashes das três tabelas em F₂ coincidiram entre as implementações. [API do multipers](https://davidlapous.github.io/multipers/source/multipers.html)
+
+Passaram 863 verificações em Julia 1.12.5 e 863 em Julia 1.10.10, incluindo 680 comparações com a revisão anterior e com a função de Hilbert em cada versão. Os ensaios rodaram em série com limite de 1 GiB, swap desativado e pico de 468,2 MiB, sem OOM. [Amostras, código de reprodução e verificações](2026-12-01-bigraded-h0-merge-histories-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
 |---|---|---|
+| MultiparameterPersistence (JuliaTDA.jl) | `5b61683` | Histórico de uniões e poda de posições vazias no Betti bigraduado de H₀ |
 | MultiparameterPersistence (JuliaTDA.jl) | `988ef79` | Montagem direta das cadeias na varredura de ciclos livres |
 | MetricSpaces.jl | `dcb7030` | Ordem espacial nas consultas e nos caminhos para origens selecionadas |
 | MetricSpaces.jl | `982db6e` | Montagem direta da adjacência ponderada em buscas indexadas |
