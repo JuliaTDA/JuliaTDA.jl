@@ -1210,6 +1210,24 @@ As matrizes e os raios do ensaio de preparação coincidiram bit a bit, assim co
 
 Em processos separados para a esfera, o pico do grupo passou de 629,4 para 492,5 MiB, incluindo importação e aquecimento. Passaram 154 verificações da suíte de Rips em cada versão Julia, 1.12.5 e 1.10.10, e 58 verificações adicionais dos grafos de raio em Julia 1.12.5. O controle de matriz de precisão mista passou 4 verificações. A suíte manteve as 2 falhas esperadas. Todos os grupos foram executados um por vez com teto de 1 GiB e swap desativado. O pico da rodada foi de 654,2 MiB, com zero eventos de OOM. [Amostras, receitas, hashes e verificações](2026-12-01-rips-owned-distances-results.jsonl)
 
+## Conversão em blocos da matriz euclidiana de Rips
+
+O commit `fc2408a` usa o produto triangular do BLAS e calcula as distâncias em blocos de 32 para entradas euclidianas densas Float32 ou Float64 com pelo menos 1.024 pontos e até 16 coordenadas. Cada distância é espelhada depois da conversão, e a verificação de positividade acontece enquanto o bloco está em cache. Pares que podem perder precisão são recalculados por subtração direta de coordenadas conforme a tolerância da métrica. O validador original mantém a ordem das mensagens de erro.
+
+| Entrada e operação | Julia anterior | Julia atual | SciPy 1.17.1 | IC 95% da razão atual/anterior |
+| --- | ---: | ---: | ---: | ---: |
+| Esfera S³ Float32, 6.144 pontos até H₀ | 428,65 ms | 201,03 ms | 174,55 ms | 0,458–0,463 |
+| Elipsoide Float64, 4.096 pontos até H₀ | 267,58 ms | 174,33 ms | 68,76 ms | 0,645–0,651 |
+| Esfera S³ Float32, 6.144 pontos, preparação com raio automático | 390,12 ms | 164,59 ms | — | 0,415–0,418 |
+
+Os dois caminhos Julia partiram das mesmas coordenadas residentes, com seis pares de blocos alternados em um núcleo lógico. O menor bloco Julia durou 3,401 s. O intervalo de confiança usa bootstrap das razões pareadas dos tempos médios dos blocos. O SciPy calcula as distâncias condensadas com `pdist`, usa a árvore geradora mínima de `linkage(..., method="single")` e converte as alturas em intervalos com limiar infinito. [Distâncias no SciPy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.distance.pdist.html) · [Implementação de single linkage](https://raw.githubusercontent.com/scipy/scipy/v1.17.1/scipy/cluster/_hierarchy.pyx)
+
+Na esfera, a matriz de distâncias e o raio coincidiram bit a bit. Os extremos e os IDs ordenados dos símplices dos 10.240 intervalos também coincidiram bit a bit. As contagens do SciPy coincidiram e a diferença dos extremos ficou dentro da tolerância definida para cada tipo. A suíte de Rips passou 172 verificações em Julia 1.12.5 e 172 em Julia 1.10.10, mantendo as duas falhas esperadas. As verificações adicionais de dimensão e seleção de backend passaram 44 casos.
+
+No elipsoide, o coletor respondeu por 110,4 ms de mediana na revisão atual. Subtrair a coleta por chamada deixou uma mediana de 64,0 ms. Com as distâncias já construídas, o piloto do Prim em Float64 mediu 16,8 ms no caminho atual e 18,6 ms com duas passadas vetorizadas, com as mesmas arestas ordenadas.
+
+Todas as execuções usaram teto de 1 GiB e swap desativado. O cgroup encerrou o primeiro piloto de múltiplas variantes. Cada variante foi medida em um processo próprio na repetição. Os ensaios oficiais e os testes chegaram a 556,9 MiB de pico, com zero eventos de OOM. [Amostras, scripts, hashes e picos por processo](2026-12-01-rips-triangular-distances-results.jsonl)
+
 ## Revisões dos pacotes
 
 | Pacote | Commit com as otimizações | Mudanças |
