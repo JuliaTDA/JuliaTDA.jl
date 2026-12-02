@@ -17,7 +17,7 @@ function clustering_data()
     k, radius = 15, 0.32
     map(names, clouds) do name, points
         space = EuclideanSpace(collect.(points))
-        density = JuliaTDA.ToMATo.knn_density(space; k)
+        density = tomato_density(space; k)
         graph = proximity_graph(space, radius)
         _, merges = tomato(space, graph, density, Inf; max_cluster_height=0)
         drops = sort!(unique([birth - death for (birth, death) in values(merges)

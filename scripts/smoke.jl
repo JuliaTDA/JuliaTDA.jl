@@ -10,7 +10,7 @@ using JuliaTDA.ImageCovers, JuliaTDA.IntervalCovers, JuliaTDA.Refiners
     @test maximum(persistence, diagrams[2]) > 1
     @test length(Landscape(2, 0.0, 2.0; length=10)(diagrams[2])) == 10
     @test max_persistence_significance(diagrams[2], fill(0.1, 99)).pvalue == 0.01
-    density = JuliaTDA.ToMATo.knn_density(points; k=5)
+    density = tomato_density(points; k=5)
     labels, _ = tomato(points, proximity_graph(points, 0.3), density, 0.1)
     @test length(labels) == length(points)
     mktempdir() do dir

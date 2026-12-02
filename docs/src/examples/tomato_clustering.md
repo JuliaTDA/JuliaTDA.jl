@@ -32,20 +32,17 @@ fig
 
 ## Density estimation
 
-ToMATo ships its own clustering-oriented density estimator. Because
-`MetricSpaces` also exports a `knn_density`, the **ToMATo** one is reached
-fully qualified as `JuliaTDA.ToMATo.knn_density` (the unqualified `knn_density`
-is MetricSpaces' version):
+`tomato_density` estimates local density from the inverse distance to the
+`k`th nearest sample, counting the query point among those samples.
 
 ```@example tomato
-dens = JuliaTDA.ToMATo.knn_density(X; k = 15)
+dens = tomato_density(X; k = 15)
 extrema(dens)
 ```
 
 !!! tip "Using MetricSpaces' density instead"
-    You could equally drive ToMATo with MetricSpaces' filters — e.g.
-    `dens = knn_density(X)` (the unqualified, MetricSpaces version) or
-    `dens = dtm_density(X; k = 15)`. Any per-point density vector works.
+    ToMATo also accepts per-point densities from MetricSpaces filters such as
+    `knn_density(X)` or `dtm_density(X; k = 15)`.
 
 ## Proximity graph
 

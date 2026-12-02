@@ -14,7 +14,7 @@ brings the whole Topological Data Analysis (TDA) stack into scope.
 | Persistent homology | [TDARipserer.jl](https://github.com/JuliaTDA/Ripserer.jl) | `ripserer`, `Rips`, `Alpha`, `Cubical`, `EdgeCollapsedRips`, … |
 | Diagrams & ML | [TDAPersistenceDiagrams.jl](https://github.com/JuliaTDA/PersistenceDiagrams.jl) | `PersistenceDiagram`, `Bottleneck`, `Wasserstein`, `Landscape`, `PersistenceImage`, `BettiCurve`, … |
 | Statistical inference | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | `confidence_band`, `multiplier_bootstrap`, `max_persistence_significance`, `independence_test`, … |
-| Clustering | [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | `tomato`, `proximity_graph` |
+| Clustering | [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | `tomato`, `proximity_graph`, `tomato_density` |
 | Multiparameter | [MultiparameterPersistence.jl](https://github.com/JuliaTDA/MultiparameterPersistence.jl) | `bifiltration`, `hilbert_function`, `bigraded_betti`, `euler_surface`, signed measures and MLJ features |
 
 ## How the packages compose
@@ -34,12 +34,10 @@ extension loads automatically. `euclidean_space(table; cols, standardize)` and
 `node_statistics(M, table; stats)` work on any Tables.jl source (NamedTuple,
 `DataFrame`, CSV rows, …) out of the box.
 
-## Name-collision note
+## Density estimators
 
-Both `MetricSpaces` and `ToMATo` export a `knn_density`. The unqualified
-`knn_density` you get from `using JuliaTDA` is **MetricSpaces'** version (it
-arrives through the TDAplots re-export chain). ToMATo's variant is still
-reachable, fully qualified, as `JuliaTDA.ToMATo.knn_density`.
+`knn_density` is the MetricSpaces density filter. `tomato_density` is an alias
+for the clustering estimator `JuliaTDA.ToMATo.knn_density`.
 
 ## Quick start
 
@@ -61,25 +59,12 @@ module JuliaTDA
 using Reexport
 
 # TDAplots re-exports TDAmapper, which re-exports MetricSpaces.
-# This single line brings the geometry foundation, the Mapper algorithm, and
-# all of the Makie-based plotting into scope (including MetricSpaces.knn_density).
 @reexport using TDAplots
 
-# --- Disambiguate MetricSpaces names that collide with Graphs --------------
-# `MetricSpaces` does `using Graphs` *and* exports `center` and `eccentricity`;
-# `Graphs` also exports those two names. Inside MetricSpaces the local
-# definitions win, but once they travel up the re-export chain
-# (MetricSpaces → TDAmapper → TDAplots) they become re-exported names sitting
-# alongside Graphs' `using`-imported versions, so the unqualified name is
-# *ambiguous* and `JuliaTDA.center` / `JuliaTDA.eccentricity` would otherwise
-# be unresolvable. (These are the ONLY two such names in the whole ecosystem,
-# detected empirically.) Importing them explicitly from MetricSpaces and
-# re-exporting them pins both to the MetricSpaces (TDA) meaning, which is what
-# umbrella users want: per-point `eccentricity` as a Mapper filter and `center`
-# as the metric-space transformation.
+# Resolve names shared with Graphs (center, eccentricity) and ToMATo (knn_density).
 import MetricSpaces
-using MetricSpaces: center, eccentricity
-export center, eccentricity
+using MetricSpaces: center, eccentricity, knn_density
+export center, eccentricity, knn_density
 
 # Persistent homology. TDARipserer re-exports the *basics* of TDAPersistenceDiagrams
 # (birth, death, persistence, dim, threshold, barcode, …) as the SAME bindings
@@ -98,18 +83,8 @@ export center, eccentricity
 # Finite-grid multiparameter invariants.
 @reexport using MultiparameterPersistence
 
-# ToMATo clustering. We must NOT do `using ToMATo` (plain), because that would
-# pull ALL of ToMATo's exports — including its own `knn_density` — into this
-# module's scope. Together with MetricSpaces' `knn_density` (already here via
-# the TDAplots chain) that makes the unqualified `JuliaTDA.knn_density`
-# *ambiguous*: the two are DISTINCT bindings (verified empirically), so Julia
-# refuses to resolve it.
-#
-# Instead we import only the names unique to ToMATo. This leaves the
-# unqualified `knn_density` resolving cleanly to MetricSpaces' version, while
-# ToMATo's clustering density estimator stays reachable, fully qualified, as
-# `JuliaTDA.ToMATo.knn_density`.
 using ToMATo: ToMATo, tomato, proximity_graph
-export tomato, proximity_graph
+using ToMATo: knn_density as tomato_density
+export tomato, proximity_graph, tomato_density
 
 end # module JuliaTDA

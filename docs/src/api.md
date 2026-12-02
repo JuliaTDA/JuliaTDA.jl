@@ -10,6 +10,7 @@ Each owning package has a more extensive API reference.
 ```@docs
 MetricSpaces.EuclideanSpace
 MetricSpaces.eccentricity
+MetricSpaces.knn_density
 MetricSpaces.dtm_density
 MetricSpaces.kde
 ```
@@ -35,6 +36,8 @@ TDAplots.tomato_graph_plot
 ```
 
 ## Clustering (ToMATo.jl)
+
+JuliaTDA exports `ToMATo.knn_density` as `tomato_density`.
 
 ```@docs
 ToMATo.proximity_graph

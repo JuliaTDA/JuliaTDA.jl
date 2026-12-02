@@ -44,7 +44,7 @@ for historical feature correspondence and explicit first-release limits.
 | [TDARipserer.jl](https://github.com/JuliaTDA/Ripserer.jl) | Persistent homology | `ripserer`, `Rips`, `Alpha`, `Cubical`, `EdgeCollapsedRips`, … |
 | [TDAPersistenceDiagrams.jl](https://github.com/JuliaTDA/PersistenceDiagrams.jl) | Diagrams & ML | `PersistenceDiagram`, `Bottleneck`, `Wasserstein`, `Landscape`, `PersistenceImage`, `BettiCurve`, entropy curves, MLJ integration |
 | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | Statistical inference | Confidence bands, multiplier bootstrap, maximum-persistence significance and HSIC independence tests |
-| [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Clustering | `tomato`, `proximity_graph` |
+| [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Clustering | `tomato`, `proximity_graph`, `tomato_density` through JuliaTDA |
 | [MultiparameterPersistence](https://github.com/JuliaTDA/MultiparameterPersistence.jl) | Two-parameter reference algorithms | Function-Rips and multicritical Sublevel Flood bifiltrations, line barcodes, F₂ grid invariants, signed measures and optional MLJ features |
 
 The [P2 examples](examples/p2/README.md) also cover ECC/ECT/SECT, optimal cycles
@@ -107,18 +107,17 @@ M   = classical_mapper(X, R1Cover(eccentricity(X), Uniform(length = 8)),
 node_statistics(M, tbl; stats = (mean, std))   # per-node summary, one row per node
 ```
 
-## A note on `knn_density`
+## Density estimators
 
-Both `MetricSpaces` and `ToMATo` export a function named `knn_density`, with
-**different** implementations. To keep `using JuliaTDA` unambiguous:
+`using JuliaTDA` gives the MetricSpaces and ToMATo density estimators distinct names.
 
-* the unqualified `knn_density` is **MetricSpaces'** version (the general-purpose
-  density filter), reached through the TDAplots re-export chain;
-* ToMATo's clustering-oriented variant stays available, fully qualified, as
-  `JuliaTDA.ToMATo.knn_density`.
+* `knn_density(X; k)` is the MetricSpaces filter. It excludes the query point
+  from the neighbor count and uses the ambient dimension in the density calculation.
+* `tomato_density(X; k)` is ToMATo's clustering estimator. It includes the query
+  point in the neighbor count and uses the inverse distance to the `k`th sample
+  with a small stabilizer. Its qualified name is `JuliaTDA.ToMATo.knn_density`.
 
-(Separately, `MetricSpaces` and `Graphs` both export `eccentricity` and
-`center`; JuliaTDA pins both unqualified names to the **MetricSpaces** meaning.)
+JuliaTDA also exports `eccentricity` and `center` from MetricSpaces.
 
 ## Installation
 

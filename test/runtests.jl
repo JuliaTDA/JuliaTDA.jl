@@ -127,21 +127,19 @@ const DS = JuliaTDA.MetricSpaces.Datasets
         @test tomato isa Function
         @test proximity_graph isa Function
         X = DS.three_clusters(300)
-        dens = JuliaTDA.ToMATo.knn_density(X; k = 10)   # qualified ToMATo version
+        dens = tomato_density(X; k = 10)
         @test length(dens) == length(X)
         g = proximity_graph(X, 0.5)
         clusters, _ = tomato(X, g, dens, 0.5)
         @test length(clusters) == length(X)
     end
 
-    @testset "knn_density collision resolution" begin
-        # Unqualified `knn_density` resolves to MetricSpaces' version (via the
-        # TDAplots chain); ToMATo's stays reachable, fully qualified.
+    @testset "density estimator exports" begin
         @test knn_density === JuliaTDA.MetricSpaces.knn_density
-        @test isdefined(JuliaTDA.ToMATo, :knn_density)
-        @test knn_density !== JuliaTDA.ToMATo.knn_density
-        X = DS.sphere(40)
-        @test length(knn_density(X)) == length(X)
+        @test tomato_density === JuliaTDA.ToMATo.knn_density
+        X = [0.0, 1.0, 3.0]
+        @test knn_density(X; k = 1) == [1.0, 1.0, 0.5]
+        @test tomato_density(X; k = 1) ≈ fill(1e10, 3)
     end
 
 end

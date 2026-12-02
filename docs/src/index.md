@@ -42,7 +42,7 @@ A single `using JuliaTDA` brings the entire stack into scope:
 | [TDAplots.jl](https://github.com/JuliaTDA/TDAplots.jl) | Makie-based plotting, including the interactive `mapper_explorer` |
 | [TDARipserer.jl](https://github.com/JuliaTDA/Ripserer.jl) | Persistent homology: `ripserer` and several filtrations |
 | [TDAPersistenceDiagrams.jl](https://github.com/JuliaTDA/PersistenceDiagrams.jl) | Persistence diagrams, distances, and vectorizations for ML |
-| [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Topological mode-seeking clustering: `tomato`, `proximity_graph` |
+| [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Topological mode-seeking clustering with `tomato`, `proximity_graph` and `tomato_density` |
 | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | Diagram resampling, curve confidence bands, explicit-null maximum-persistence and independence tests |
 | [MultiparameterPersistence.jl](https://github.com/JuliaTDA/MultiparameterPersistence.jl) | Small-complex exact F₂ Hilbert/Koszul Betti/Euler invariants, signed measures and MLJ features |
 
@@ -76,11 +76,9 @@ ToMATo  (density-based clustering, built on MetricSpaces)
 
 ### Name resolution
 
-Both `MetricSpaces` and `ToMATo` export a `knn_density`. Under `using JuliaTDA`
-the unqualified name resolves to **MetricSpaces'** density filter; ToMATo's
-clustering variant stays reachable as `JuliaTDA.ToMATo.knn_density`. Similarly,
-`eccentricity` and `center` (also exported by `Graphs`) are pinned to their
-MetricSpaces meaning.
+`using JuliaTDA` exports `knn_density`, `eccentricity` and `center` from
+MetricSpaces. Use `tomato_density` for the clustering estimator provided by
+`JuliaTDA.ToMATo.knn_density`.
 
 ## Tables.jl, built in
 

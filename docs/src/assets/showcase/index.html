@@ -239,7 +239,7 @@ representative(first(h1))</code></pre>
           <p class="state" id="cluster-state" role="status"></p>
           <details class="recipe">
             <summary>Julia code and merge settings</summary>
-            <pre><code>density = JuliaTDA.ToMATo.knn_density(space; k=15)
+            <pre><code>density = tomato_density(space; k=15)
 graph = proximity_graph(space, 0.32)
 labels, merges = tomato(space, graph, density, tau; max_cluster_height=0)</code></pre>
             <p>Each row shares fixed axes, points, density estimates and a proximity graph. The thresholds are zero, the lower median positive merge prominence, and 1.05 times the largest observed prominence for the selected dataset. Colors label each partition.</p>

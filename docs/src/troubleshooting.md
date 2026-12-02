@@ -13,9 +13,8 @@
 | A helper has no method although it is exported | Load its optional extension dependencies in the same environment |
 | A docs build cannot locate sibling source | Check local paths or rerun `julia docs/setup.jl`; do not reuse another machine's local-path Manifest blindly |
 
-For name resolution, `JuliaTDA.knn_density` is the MetricSpaces filter.
-`JuliaTDA.ToMATo.knn_density` is ToMATo's clustering estimator. They have
-different definitions; the fully qualified name documents which one you used.
+`JuliaTDA.knn_density` is the MetricSpaces filter. `JuliaTDA.tomato_density`
+is an alias for the clustering estimator `JuliaTDA.ToMATo.knn_density`.
 
 ## Tables and point matrices
 
