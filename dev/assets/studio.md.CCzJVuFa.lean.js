@@ -1,0 +1,1 @@
+import{_ as a,o as s,c as i,a7 as t}from"./chunks/framework.Kjzcm6uO.js";const u=JSON.parse('{"title":"MapperStudio","description":"","frontmatter":{},"headers":[],"relativePath":"studio.md","filePath":"studio.md"}'),r={name:"studio.md"};function o(p,e,n,l,d,c){return s(),i("div",null,[...e[0]||(e[0]=[t("",10)])])}const k=a(r,[["render",o]]);export{u as __pageData,k as default};
