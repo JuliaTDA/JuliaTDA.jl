@@ -15,7 +15,7 @@ brings the whole Topological Data Analysis (TDA) stack into scope.
 | Diagrams & ML | [TDAPersistenceDiagrams.jl](https://github.com/JuliaTDA/PersistenceDiagrams.jl) | `PersistenceDiagram`, `Bottleneck`, `Wasserstein`, `Landscape`, `PersistenceImage`, `BettiCurve`, … |
 | Statistical inference | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | `confidence_band`, `multiplier_bootstrap`, `max_persistence_significance`, `independence_test`, … |
 | Clustering | [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | `tomato`, `proximity_graph` |
-| Multiparameter | MultiparameterPersistence (bundled) | `bifiltration`, `hilbert_function`, `bigraded_betti`, `euler_surface`, signed measures and MLJ features |
+| Multiparameter | [MultiparameterPersistence.jl](https://github.com/JuliaTDA/MultiparameterPersistence.jl) | `bifiltration`, `hilbert_function`, `bigraded_betti`, `euler_surface`, signed measures and MLJ features |
 
 ## How the packages compose
 
@@ -95,7 +95,7 @@ export center, eccentricity
 # Inference uses the same diagram and PH bindings as the two packages above.
 @reexport using PersistenceInference
 
-# Finite-grid multiparameter invariants; source is bundled under lib/.
+# Finite-grid multiparameter invariants.
 @reexport using MultiparameterPersistence
 
 # ToMATo clustering. We must NOT do `using ToMATo` (plain), because that would

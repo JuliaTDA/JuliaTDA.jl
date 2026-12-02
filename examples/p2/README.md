@@ -35,5 +35,5 @@ training, not an out-of-sample prediction claim. Model structure and parameters 
 explicit; Flux Dense/Chain and fixed-state Lux models can replace the native MLP.
 
 Add `--local` to the setup command to use sibling checkouts instead. The umbrella
-and bundled multiparameter package use this checkout in both modes. Setup does
+uses this checkout in both modes. Setup does
 not publish or register packages.

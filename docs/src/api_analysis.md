@@ -45,7 +45,7 @@ PersistenceInference.IndependenceTestResult
 
 ## Multiparameter invariants
 
-This bundled package uses exact F₂ algebra on finite grids for small complexes.
+This package uses exact F₂ algebra on finite grids for small complexes.
 See the [P2 expansion workflows](@ref) for the sampling and stability scope.
 
 ```@docs

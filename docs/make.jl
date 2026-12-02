@@ -1,4 +1,5 @@
 using Documenter
+import DocumenterVitepress
 using JuliaTDA
 
 # The constituent packages own the docstrings we surface on the API page; we
@@ -12,7 +13,12 @@ using CairoMakie
 
 DocMeta.setdocmeta!(JuliaTDA, :DocTestSetup, :(using JuliaTDA); recursive = true)
 
-prettyurls = get(ENV, "CI", "false") == "true"
+repository = "github.com/JuliaTDA/JuliaTDA.jl"
+deploy = get(ENV, "JULIATDA_DOCS_DEPLOY", "false") == "true"
+deploy_decision = deploy ? Documenter.deploy_folder(Documenter.auto_detect_deploy_system();
+    repo=repository, devbranch="main", devurl="dev", push_preview=false) :
+    Documenter.DeployDecision(; all_ok=false)
+build_dir = joinpath(@__DIR__, "build")
 
 makedocs(;
     # Include the constituent modules so Documenter accepts the docstrings that
@@ -40,31 +46,34 @@ makedocs(;
     # still renders. (The full per-package API lives in each package's own
     # docs.)
     warnonly = [:cross_references, :docs_block],
-    format = Documenter.HTML(;
-        prettyurls = prettyurls,
-        canonical = "https://JuliaTDA.github.io/JuliaTDA.jl",
-        repolink = "https://github.com/JuliaTDA/JuliaTDA.jl",
-        edit_link = "main",
-        assets = ["assets/showcase-card.css"],
+    format = DocumenterVitepress.MarkdownVitepress(;
+        repo=repository,
+        devbranch="main",
+        deploy_url="https://JuliaTDA.github.io/JuliaTDA.jl",
+        description="Topological data analysis in Julia. Explore shape with persistent homology, Mapper and topological clustering.",
+        deploy_decision,
     ),
     pages = [
         "Home" => "index.md",
-        "Your first shape analysis" => "getting_started.md",
-        "Choosing a workflow" => "workflows.md",
-        "Coming from Python or R?" => "migration.md",
-        "JuliaTDA Studio" => "studio.md",
-        "Reading topological results" => "concepts.md",
-        "Examples" => [
+        "Guide" => [
+            "Your first shape analysis" => "getting_started.md",
+            "Choosing a workflow" => "workflows.md",
+            "Reading topological results" => "concepts.md",
+            "Coming from Python or R?" => "migration.md",
+            "JuliaTDA Studio" => "studio.md",
+            "Troubleshooting and reproducibility" => "troubleshooting.md",
+        ],
+        "Tutorials" => [
+            "Browse tutorials" => "tutorials.md",
             "Mapper exploration" => "examples/mapper_exploration.md",
             "Persistent homology for ML" => "examples/ph_for_ml.md",
             "Tuning a PH pipeline" => "examples/tuned_ph_pipeline.md",
-            "P1 workflows" => "examples/p1.md",
+            "Inference and differentiable PH" => "examples/p1.md",
             "ToMATo clustering" => "examples/tomato_clustering.md",
-            "P2 expansion workflows" => "examples/p2.md",
+            "Multiparameter and cubical workflows" => "examples/p2.md",
             "Changing shapes and comparing diagrams" => "examples/p3.md",
             "Fast persistence and adaptive Mapper" => "examples/performance.md",
         ],
-        "Troubleshooting and reproducibility" => "troubleshooting.md",
         "API reference" => [
             "Geometry, Mapper and visualization" => "api.md",
             "Homology and inference" => "api_analysis.md",
@@ -73,16 +82,23 @@ makedocs(;
 )
 
 include("build_showcase.jl")
-build_showcase(joinpath(@__DIR__, "build", "assets", "showcase"); prettyurls)
+include("legacy_urls.jl")
 
-# Publish the bundled package's standalone manual in the umbrella deployment.
-multiparameter_docs = joinpath(@__DIR__, "..", "lib", "MultiparameterPersistence", "docs")
-include(joinpath(multiparameter_docs, "make.jl"))
-cp(joinpath(multiparameter_docs, "build"), joinpath(@__DIR__, "build", "multiparameter"); force=true)
+# VitePress renders an independent site for each base URL (dev, stable, tags).
+for (index, _) in enumerate(eachline(joinpath(build_dir, "bases.txt")))
+    site = joinpath(build_dir, string(index))
+    add_legacy_urls(site)
+    gallery = joinpath(site, "assets", "showcase")
+    mkpath(dirname(gallery))
+    cp(joinpath(@__DIR__, "src", "assets", "showcase"), gallery; force=true)
+    build_showcase(gallery; prettyurls=false)
+    redirect_multiparameter_manual(site)
+end
 
-if get(ENV, "JULIATDA_DOCS_DEPLOY", "false") == "true"
-    deploydocs(;
-        repo = "github.com/JuliaTDA/JuliaTDA.jl",
+if deploy
+    DocumenterVitepress.deploydocs(;
+        repo=repository,
+        target=build_dir,
         devbranch = "main",
     )
 end

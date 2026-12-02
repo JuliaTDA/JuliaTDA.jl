@@ -1,6 +1,6 @@
 # Reproduce the JuliaTDA gallery
 
-Open the gallery at `docs/build/assets/showcase/index.html` after running
+Open the gallery at `docs/build/1/assets/showcase/index.html` after running
 `julia --project=docs docs/make.jl` from the package checkout. The build
 generates shareable pages from the same gallery HTML. The browser reads the
 committed Julia exports, and the interactive demos run without a network

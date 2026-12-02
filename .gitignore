@@ -8,6 +8,7 @@ dev/
 # Documenter build output
 docs/build/
 docs/site/
+docs/node_modules/
 
 # Coverage
 *.cov

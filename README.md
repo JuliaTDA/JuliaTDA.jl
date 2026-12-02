@@ -13,8 +13,8 @@ using JuliaTDA
 
 re-exports the whole stack: metric-space geometry, the Mapper algorithm,
 Makie-based plotting, persistent homology, persistence-diagram tooling /
-vectorizations, statistical inference, ToMATo clustering, and the bundled
-two-parameter reference algorithms.
+vectorizations, statistical inference, ToMATo clustering, and two-parameter
+reference algorithms.
 
 ## Interactive gallery
 
@@ -45,7 +45,7 @@ for historical feature correspondence and explicit first-release limits.
 | [TDAPersistenceDiagrams.jl](https://github.com/JuliaTDA/PersistenceDiagrams.jl) | Diagrams & ML | `PersistenceDiagram`, `Bottleneck`, `Wasserstein`, `Landscape`, `PersistenceImage`, `BettiCurve`, entropy curves, MLJ integration |
 | [PersistenceInference.jl](https://github.com/JuliaTDA/PersistenceInference.jl) | Statistical inference | Confidence bands, multiplier bootstrap, maximum-persistence significance and HSIC independence tests |
 | [ToMATo.jl](https://github.com/JuliaTDA/ToMATo.jl) | Clustering | `tomato`, `proximity_graph` |
-| [MultiparameterPersistence](lib/MultiparameterPersistence) | Two-parameter reference algorithms | Function-Rips and multicritical Sublevel Flood bifiltrations, line barcodes, F₂ grid invariants, signed measures and optional MLJ features |
+| [MultiparameterPersistence](https://github.com/JuliaTDA/MultiparameterPersistence.jl) | Two-parameter reference algorithms | Function-Rips and multicritical Sublevel Flood bifiltrations, line barcodes, F₂ grid invariants, signed measures and optional MLJ features |
 
 The [P2 examples](examples/p2/README.md) also cover ECC/ECT/SECT, optimal cycles
 and filling volumes, time-series embeddings, image filtrations and trainable
@@ -130,12 +130,11 @@ Registration is deferred. From a checkout of this repository, run:
 julia --startup-file=no scripts/setup.jl
 ```
 
-This resolves the seven sibling packages from their public GitHub repositories
-and the bundled multiparameter package in one transaction. No sibling checkouts
-are required. To use local sibling checkouts instead, run
+This resolves the eight sibling packages from their public GitHub repositories
+in one transaction. No sibling checkouts are required. To use local sibling checkouts instead, run
 `julia scripts/setup.jl --local`. The local directory names are `MetricSpaces.jl`,
 `TDAmapper.jl`, `TDAplots.jl`, `ToMATo.jl`, `TDARipserer.jl`,
-`TDAPersistenceDiagrams.jl` and `PersistenceInference.jl`.
+`TDAPersistenceDiagrams.jl`, `PersistenceInference.jl` and `MultiparameterPersistence.jl`.
 
 To prepare a separate analysis environment, pass its directory:
 
@@ -173,7 +172,7 @@ The source documentation has several entry points:
   understand optional dependencies and training-only fitting.
 - [Reading topological results](docs/src/concepts.md): distinguish clouds,
   complexes, diagrams, Mapper graphs, density modes and two-parameter invariants.
-- [Worked examples](docs/src/index.md): tables and Mapper, PH for learning,
+- [Worked examples](docs/src/workflows.md): tables and Mapper, PH for learning,
   ToMATo, inference, Euler/image/time-series workflows and changing complexes.
 - [Troubleshooting and reproducibility](docs/src/troubleshooting.md): names,
   extensions, plotting backends, cost and interpretation pitfalls.
@@ -184,7 +183,13 @@ can contain changes that have not yet been deployed. From this checkout, build l
 ```sh
 julia docs/setup.jl
 julia --project=docs docs/make.jl
+python3 -m http.server --directory docs/build/1
 ```
+
+Before the first tagged VitePress deployment, migrate the old `stable` and
+`v0.1` symlinks on `gh-pages` according to the
+[DocumenterVitepress deployment guide](https://luxdl.github.io/DocumenterVitepress.jl/stable/manual/get_started#_5-update-your-deployment).
+Keep the existing release directory so its versioned URLs still work.
 
 The [roadmap](ROADMAP.md) records current scope and deferred publication. The
 [November maintenance report](docs/maintenance/2026-11-05.md) records the source

@@ -11,7 +11,7 @@ same data while producing different objects.
 | Which density peaks form clusters? | Cloud → density + proximity graph → ToMATo | [ToMATo clustering](examples/tomato_clustering.md) |
 | How variable are topological summaries across samples? | Independent diagrams → curve representation → mean confidence band | [Inference workflows](examples/p1.md), PersistenceInference tutorials |
 | Does shape differ between two populations? | Explicit experimental units → appropriate permutation/null design | PersistenceInference's point-cloud and independence guides |
-| How do distance and a vertex measurement interact? | Function-Rips → two-parameter grid invariants or signed measures | [P2 workflows](examples/p2.md), bundled MultiparameterPersistence manual |
+| How do distance and a vertex measurement interact? | Function-Rips → two-parameter grid invariants or signed measures | [P2 workflows](examples/p2.md), [MultiparameterPersistence manual](https://juliatda.github.io/MultiparameterPersistence.jl/dev/) |
 | Can I describe a binary image across directions? | Vertex mask → Euler transforms or scalar image filtrations → cubical PH | [P2 workflows](examples/p2.md) |
 | Is a time series geometrically periodic? | Training-only embedding choices → windows → PH/Mapper | [P2 workflows](examples/p2.md) |
 | How does topology change when cells or values change? | Zigzag for cell edits, vineyard for values on a fixed complex | [Changing shapes and comparing diagrams](examples/p3.md) |

@@ -16,14 +16,12 @@ julia --project=shape-analysis -e 'using Pkg; Pkg.add("CairoMakie")'
 julia --project=shape-analysis
 ```
 
-The setup resolves public sibling repositories and the bundled multiparameter
-package together. It does not require local sibling checkouts. Developers with
+The setup resolves the public ecosystem repositories together. It does not require local sibling checkouts. Developers with
 the ecosystem checked out side by side can select them explicitly with
 `julia scripts/setup.jl --local shape-analysis`.
 
 Keep the analysis `Project.toml`, `Manifest.toml`, data provenance and random
-seed when sharing results. The umbrella and bundled package remain connected
-to this checkout; moving it requires running setup again.
+seed when sharing results. The umbrella remains connected to this checkout, so run setup again if you move it.
 
 For documentation development, run:
 
@@ -34,6 +32,8 @@ julia --project=docs docs/make.jl
 
 Use `julia docs/setup.jl --local` to include local sibling changes. Documentation
 builds deploy only when `JULIATDA_DOCS_DEPLOY=true` is explicitly set.
+The local site is in `docs/build/1`. Serve that directory over HTTP to preview it,
+for example with `python3 -m http.server --directory docs/build/1`.
 
 ## Make a small circle
 

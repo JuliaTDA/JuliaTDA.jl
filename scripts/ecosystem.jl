@@ -10,6 +10,7 @@ const SOURCES = [
     "TDARipserer" => "Ripserer.jl",
     "TDAPersistenceDiagrams" => "PersistenceDiagrams.jl",
     "PersistenceInference" => "PersistenceInference.jl",
+    "MultiparameterPersistence" => "MultiparameterPersistence.jl",
 ]
 
 """Resolve one environment, using public sources or explicitly selected sibling checkouts."""
@@ -22,7 +23,6 @@ function setup(environment=ROOT; local_checkouts=false)
     else
         [PackageSpec(url="https://github.com/JuliaTDA/" * repo) for (_, repo) in SOURCES]
     end
-    push!(specs, PackageSpec(path=joinpath(ROOT, "lib", "MultiparameterPersistence")))
     # Include the umbrella in the same transaction for docs and fresh analysis envs.
     abspath(environment) == ROOT || push!(specs, PackageSpec(path=ROOT))
     Pkg.activate(environment)

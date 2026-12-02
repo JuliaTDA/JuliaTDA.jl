@@ -103,7 +103,7 @@ measurement cutoff. An inclusion is possible when **both coordinates
 increase**. Such a partially ordered family generally has no ordinary barcode
 that contains all its information.
 
-The bundled MultiparameterPersistence package supplies useful summaries for
+The MultiparameterPersistence package supplies useful summaries for
 small complexes: a Hilbert function counts homology at each grade; grid Koszul
 Betti numbers record generators, relations and syzygies of the sampled module;
 an Euler surface is an alternating cell or homology count. These quantities

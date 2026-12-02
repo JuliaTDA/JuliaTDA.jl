@@ -32,7 +32,7 @@ not an application benchmark.
 From the ecosystem workspace, set up and execute the supplied example:
 
 ```sh
-julia --project=JuliaTDA.jl/examples -e 'using Pkg; Pkg.develop([PackageSpec(path=p) for p in ["MetricSpaces.jl","TDAmapper.jl","TDAplots.jl","TDAPersistenceDiagrams.jl","TDARipserer.jl","PersistenceInference.jl","ToMATo.jl","JuliaTDA.jl/lib/MultiparameterPersistence","JuliaTDA.jl"]]); Pkg.instantiate()'
+julia --project=JuliaTDA.jl/examples -e 'using Pkg; Pkg.develop([PackageSpec(path=p) for p in ["MetricSpaces.jl","TDAmapper.jl","TDAplots.jl","TDAPersistenceDiagrams.jl","TDARipserer.jl","PersistenceInference.jl","ToMATo.jl","MultiparameterPersistence.jl","JuliaTDA.jl"]]); Pkg.instantiate()'
 julia --project=JuliaTDA.jl/examples JuliaTDA.jl/examples/tuned_ph_pipeline.jl
 ```
 

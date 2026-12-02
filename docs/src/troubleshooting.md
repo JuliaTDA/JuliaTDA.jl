@@ -5,7 +5,7 @@
 | Symptom | What to check |
 |---|---|
 | `Package ... not found` after starting a new REPL | Activate the analysis environment used at installation; check `Base.active_project()` and `Pkg.status()` |
-| An unregistered dependency cannot resolve | Develop all required local siblings in one call, including the bundled MultiparameterPersistence package for the umbrella |
+| An unregistered dependency cannot resolve | Develop all required local siblings in one call, including MultiparameterPersistence for the umbrella |
 | `sphere` or `torus` is undefined | Use `JuliaTDA.MetricSpaces.Datasets.sphere(...)` or explicitly import the dataset name from the submodule |
 | `R1Cover`, `Uniform` or `DBscan` is undefined | Load `JuliaTDA.ImageCovers`, `JuliaTDA.IntervalCovers`, `JuliaTDA.Refiners` as in the first tutorial |
 | `knn_density`, `center` or `eccentricity` is ambiguous | Qualify the owning module; the umbrella pins geometry names to MetricSpaces |

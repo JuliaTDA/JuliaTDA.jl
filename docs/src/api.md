@@ -38,7 +38,11 @@ TDAplots.tomato_graph_plot
 
 ```@docs
 ToMATo.proximity_graph
+ToMATo.proximity_graph_and_density
+ToMATo.knn_density
+ToMATo.prepare_tomato
 ToMATo.tomato
+ToMATo.tomato_labels
 ```
 
 ## Euler descriptors and image filtrations
